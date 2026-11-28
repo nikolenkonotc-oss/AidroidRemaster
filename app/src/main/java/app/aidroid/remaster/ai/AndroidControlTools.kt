@@ -14,6 +14,23 @@ import java.util.Locale
 import java.util.UUID
 import kotlin.math.roundToInt
 
+internal data class LaunchableApp(val label: String, val packageName: String)
+
+internal fun filterLaunchableApps(
+    apps: List<LaunchableApp>,
+    query: String
+): List<LaunchableApp> {
+    val normalizedQuery = query.trim()
+    return apps
+        .distinctBy { it.packageName }
+        .filter { app ->
+            normalizedQuery.isBlank() ||
+                app.label.contains(normalizedQuery, ignoreCase = true) ||
+                app.packageName.contains(normalizedQuery, ignoreCase = true)
+        }
+        .sortedWith(compareBy<LaunchableApp> { it.label.lowercase(Locale.ROOT) }.thenBy { it.packageName })
+}
+
 /**
  * Allowlisted Android controls.
  *
@@ -167,10 +184,69 @@ object AndroidControlTools {
                 )
             )
         }
+        if ("android_app_launcher" in enabled) {
+            add(
+                LlmTool(
+                    name = "android_list_apps",
+                    description = "Находит пользовательские приложения, у которых есть ярлык запуска. Можно передать часть названия или package name в query. Возвращает точный package_name для android_open_app. Не читает содержимое приложений.",
+                    parameters = buildJsonObject {
+                        put("type", "object")
+                        putJsonObject("properties") {
+                            putJsonObject("query") {
+                                put("type", "string")
+                                put("description", "Необязательная часть названия или package name приложения.")
+                            }
+                        }
+                        putJsonArray("required") { }
+                        put("additionalProperties", false)
+                    }
+                )
+            )
+            add(
+                LlmTool(
+                    name = "android_open_app",
+                    description = "Открывает пользовательское приложение по точному package_name, ранее полученному через android_list_apps. Запуск требует подтверждения Aidroid, если пользователь отдельно не включил постоянное разрешение на низкорисковые действия Android.",
+                    parameters = buildJsonObject {
+                        put("type", "object")
+                        putJsonObject("properties") {
+                            putJsonObject("package_name") {
+                                put("type", "string")
+                                put("description", "Точный package_name приложения из результата android_list_apps.")
+                            }
+                        }
+                        putJsonArray("required") { add(JsonPrimitive("package_name")) }
+                        put("additionalProperties", false)
+                    }
+                )
+            )
+        }
     }
 
-    fun prepare(name: String, arguments: JsonObject, chatId: Long): AgentToolResult =
+    fun prepare(
+        name: String,
+        arguments: JsonObject,
+        chatId: Long,
+        context: Context? = null
+    ): AgentToolResult =
         when (name) {
+            "android_open_app" -> {
+                val appContext = context
+                    ?: throw IllegalArgumentException("Контекст Android недоступен для запуска приложения.")
+                val packageName = arguments["package_name"]?.jsonPrimitive?.contentOrNull?.trim()
+                    ?: throw IllegalArgumentException("Не указан package_name приложения.")
+                require(packageName.matches(Regex("[A-Za-z0-9_]+(?:\\.[A-Za-z0-9_]+)+"))) {
+                    "Некорректный package_name приложения."
+                }
+                val app = discoverLaunchableApps(appContext).firstOrNull { it.packageName == packageName }
+                    ?: throw IllegalArgumentException("Приложение с package_name '$packageName' не найдено среди доступных ярлыков запуска.")
+                actionResult(
+                    chatId = chatId,
+                    title = "Открыть приложение «${app.label}»?",
+                    subject = "launch_app",
+                    body = app.packageName,
+                    text = "Подготовлен запуск приложения «${app.label}»."
+                )
+            }
             "android_open_settings" -> {
                 val rawSection = arguments["section"]?.jsonPrimitive?.contentOrNull
                     ?: throw IllegalArgumentException("Не указан раздел настроек Android.")
@@ -240,13 +316,37 @@ object AndroidControlTools {
             else -> throw IllegalArgumentException("Инструмент Android '$name' не зарегистрирован.")
         }
 
+    fun listLaunchableApps(context: Context, arguments: JsonObject): String {
+        val query = arguments["query"]?.jsonPrimitive?.contentOrNull.orEmpty().trim()
+        require(query.length <= 80) { "Поисковый запрос слишком длинный." }
+        val matches = filterLaunchableApps(discoverLaunchableApps(context), query)
+        if (matches.isEmpty()) {
+            return if (query.isBlank()) {
+                "Не найдено приложений с доступными ярлыками запуска."
+            } else {
+                "Не найдено приложений по запросу «$query»."
+            }
+        }
+        return buildString {
+            append("Приложения с доступными ярлыками запуска")
+            if (query.isNotBlank()) append(" по запросу «").append(query).append("»")
+            append(" (показано ").append(minOf(matches.size, MAX_APP_RESULTS))
+                .append(" из ").append(matches.size).append("):\n")
+            matches.take(MAX_APP_RESULTS).forEach { app ->
+                append("- ").append(app.label).append(" | package_name=").append(app.packageName).append('\n')
+            }
+            append("Для запуска используй android_open_app с точным package_name из списка.")
+        }
+    }
+
     fun isEligibleForAutonomousExecution(action: AgentExternalAction): Boolean =
         action.type == AgentActionType.ANDROID_CONTROL &&
             action.subject in setOf(
                 "open_settings",
                 "open_settings_panel",
                 "set_audio_volume",
-                "set_display_parameter"
+                "set_display_parameter",
+                "launch_app"
             )
 
     fun readDeviceStatus(context: Context): String {
@@ -311,8 +411,36 @@ object AndroidControlTools {
             "open_settings_panel" -> openSettingsPanel(context, action.body)
             "set_audio_volume" -> setAudioVolume(context, action.body)
             "set_display_parameter" -> setDisplayParameter(context, action.body)
+            "launch_app" -> openApp(context, action.body)
             else -> throw IllegalArgumentException("Неизвестное действие Android.")
         }
+    }
+
+    private fun discoverLaunchableApps(context: Context): List<LaunchableApp> {
+        val packageManager = context.packageManager
+        val launchIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        return packageManager.queryIntentActivities(launchIntent, 0)
+            .mapNotNull { resolved ->
+                val packageName = resolved.activityInfo?.packageName ?: return@mapNotNull null
+                if (packageName == context.packageName) return@mapNotNull null
+                val label = resolved.loadLabel(packageManager)?.toString()?.trim().orEmpty()
+                    .ifBlank { packageName }
+                LaunchableApp(label, packageName)
+            }
+            .distinctBy { it.packageName }
+    }
+
+    private fun openApp(context: Context, packageName: String): AgentToolResult {
+        require(packageName.matches(Regex("[A-Za-z0-9_]+(?:\\.[A-Za-z0-9_]+)+"))) {
+            "Некорректный package_name приложения."
+        }
+        val app = discoverLaunchableApps(context).firstOrNull { it.packageName == packageName }
+            ?: throw IllegalArgumentException("Приложение больше не доступно среди ярлыков запуска.")
+        val launchIntent = context.packageManager.getLaunchIntentForPackage(app.packageName)
+            ?: throw IllegalStateException("Android не предоставил точку запуска приложения «${app.label}».")
+        launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        context.startActivity(launchIntent)
+        return AgentToolResult("Открыто приложение «${app.label}».")
     }
 
     private fun actionResult(
@@ -540,6 +668,8 @@ object AndroidControlTools {
         "system" -> "системные звуки"
         else -> stream
     }
+
+    private const val MAX_APP_RESULTS = 80
 
     private fun emptyObjectSchema() = buildJsonObject {
         put("type", "object")
