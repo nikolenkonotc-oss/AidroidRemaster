@@ -1323,42 +1323,40 @@ private fun AidroidBottomBar(
                                     }
 
                                     try {
-                                        awaitPointerEventScope {
-                                            while (true) {
-                                                val event = awaitPointerEvent()
-                                                val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                                                if (!change.pressed) break
+                                        while (true) {
+                                            val event = awaitPointerEvent()
+                                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                            if (!change.pressed) break
 
-                                                val totalX = change.position.x - down.position.x
-                                                val totalY = change.position.y - down.position.y
-                                                if (!startedDragging &&
-                                                    abs(totalX) > viewConfiguration.touchSlop &&
-                                                    abs(totalX) > abs(totalY)
-                                                ) {
-                                                    startedDragging = true
-                                                    dragging = true
-                                                    dragLeftPx = (startLeft + totalX -
-                                                        if (totalX > 0f) viewConfiguration.touchSlop
-                                                        else -viewConfiguration.touchSlop
-                                                    ).coerceIn(
+                                            val totalX = change.position.x - down.position.x
+                                            val totalY = change.position.y - down.position.y
+                                            if (!startedDragging &&
+                                                abs(totalX) > viewConfiguration.touchSlop &&
+                                                abs(totalX) > abs(totalY)
+                                            ) {
+                                                startedDragging = true
+                                                dragging = true
+                                                dragLeftPx = (startLeft + totalX -
+                                                    if (totalX > 0f) viewConfiguration.touchSlop
+                                                    else -viewConfiguration.touchSlop
+                                                ).coerceIn(
+                                                    0f,
+                                                    (availableWidthPx - thumbWidthPx).coerceAtLeast(0f)
+                                                )
+                                                lastDragIndex = currentSelectedIndex
+                                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                updateSelectedTabFromDrag()
+                                                change.consume()
+                                            } else if (startedDragging) {
+                                                dragLeftPx = (dragLeftPx + change.position.x - previousX)
+                                                    .coerceIn(
                                                         0f,
                                                         (availableWidthPx - thumbWidthPx).coerceAtLeast(0f)
                                                     )
-                                                    lastDragIndex = currentSelectedIndex
-                                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                    updateSelectedTabFromDrag()
-                                                    change.consume()
-                                                } else if (startedDragging) {
-                                                    dragLeftPx = (dragLeftPx + change.position.x - previousX)
-                                                        .coerceIn(
-                                                            0f,
-                                                            (availableWidthPx - thumbWidthPx).coerceAtLeast(0f)
-                                                        )
-                                                    updateSelectedTabFromDrag()
-                                                    change.consume()
-                                                }
-                                                previousX = change.position.x
+                                                updateSelectedTabFromDrag()
+                                                change.consume()
                                             }
+                                            previousX = change.position.x
                                         }
                                     } finally {
                                         thumbPressed = false
