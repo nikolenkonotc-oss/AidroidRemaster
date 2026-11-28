@@ -816,19 +816,19 @@ private fun LiquidGlassPanel(
     }
     val surfaceBrush = Brush.linearGradient(
         listOf(
-            Color.White.copy(alpha = if (dark) 0.075f else 0.36f),
-            Color(0xFF20283B).copy(alpha = if (dark) 0.24f else 0.10f),
-            Color.White.copy(alpha = if (dark) 0.035f else 0.22f)
+            Color.White.copy(alpha = if (dark) 0.035f else 0.18f),
+            Color(0xFF20283B).copy(alpha = if (dark) 0.105f else 0.045f),
+            Color.White.copy(alpha = if (dark) 0.018f else 0.10f)
         )
     )
     val glassStyle = remember(highlighted, shape, dark) {
         GlassStyle.regular.then {
             shape(shape)
-            // Navigation glass: keep the sampled background blur, but remove
-            // point-like specular and refraction highlights at the centre edges.
+            // Sample the actual composables behind the navigation, including
+            // scrolling content. Keep the glass clear and translucent.
             tint(
-                if (dark) Color(0xFFB9C3D8).copy(alpha = if (highlighted) 0.105f else 0.075f)
-                else Color.White.copy(alpha = 0.24f)
+                if (dark) Color(0xFFB9C3D8).copy(alpha = if (highlighted) 0.052f else 0.034f)
+                else Color.White.copy(alpha = 0.12f)
             )
             optics(
                 GlassOptics(
@@ -849,7 +849,7 @@ private fun LiquidGlassPanel(
             .clip(shape)
             .background(surfaceBrush)
             .hazeGlass(
-                input = HazeInput.Sources(hazeState),
+                input = HazeInput.Backdrop(hazeState),
                 style = glassStyle,
                 interactionSource = interactionSource,
                 interactionTransformTarget = GlassTransformTarget.MaterialOnly,
@@ -857,6 +857,9 @@ private fun LiquidGlassPanel(
                 interactionReducedMotionPolicy = GlassReducedMotionPolicy.System
             )
             .border(1.dp, edgeColor, shape)
+            // Clip after hazeGlass too: its backdrop layer must never paint
+            // a rectangular patch outside the rounded capsule.
+            .clip(shape)
     ) {
         content()
     }
