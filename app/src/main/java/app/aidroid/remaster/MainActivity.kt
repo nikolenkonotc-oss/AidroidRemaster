@@ -734,57 +734,115 @@ internal fun GlassPanel(
     shadowElevation: androidx.compose.ui.unit.Dp? = null,
     content: @Composable BoxScope.() -> Unit
 ) {
+    // Content surfaces stay calm and opaque enough for comfortable reading.
+    // Apple's Liquid Glass guidance reserves the stronger glass layer for navigation and controls.
     val dark = MaterialTheme.colorScheme.background.red < 0.2f
-    val targetShadow = shadowElevation ?: if (dark) 18.dp else 8.dp
+    val targetShadow = shadowElevation ?: if (dark) 14.dp else 6.dp
     val animatedShadow by animateDpAsState(
         targetValue = targetShadow,
-        animationSpec = spring(dampingRatio = 0.9f, stiffness = Spring.StiffnessMediumLow),
-        label = "glass-panel-shadow"
+        animationSpec = spring(dampingRatio = 0.92f, stiffness = Spring.StiffnessMediumLow),
+        label = "content-panel-shadow"
     )
     val panelShadow = if (animateShadow) animatedShadow else targetShadow
     val shape = RoundedCornerShape(cornerRadius.dp)
     val accent = MaterialTheme.colorScheme.primary
-    // Layered translucent tints and specular highlights evoke glass without expensive blur passes.
     val panelColors = if (dark) {
         listOf(
-            if (highlighted) Color(0xFF4A3F68).copy(alpha = 0.76f) else Color(0xFF29364D).copy(alpha = 0.70f),
-            Color(0xFF172235).copy(alpha = 0.78f),
-            Color(0xFF16303D).copy(alpha = 0.70f)
+            if (highlighted) Color(0xFF252941) else Color(0xFF1B2435),
+            Color(0xFF151E2D),
+            Color(0xFF182634)
         )
     } else {
         listOf(
-            if (highlighted) Color.White.copy(alpha = 0.84f) else Color.White.copy(alpha = 0.76f),
-            Color(0xFFF1F4FB).copy(alpha = 0.78f),
-            Color(0xFFE9EFF8).copy(alpha = 0.72f)
+            if (highlighted) Color(0xFFFFFFFF) else Color(0xFFFCFDFF),
+            Color(0xFFF4F6FB),
+            Color(0xFFEEF2F8)
         )
     }
-    val edge = if (dark) Color.White.copy(alpha = 0.25f) else Color.White.copy(alpha = 0.92f)
+    val edge = if (dark) Color.White.copy(alpha = 0.11f) else Color(0xFFD8DFEA)
 
     Box(
         modifier = modifier
             .shadow(panelShadow, shape, clip = false)
             .clip(shape)
             .background(Brush.linearGradient(panelColors))
+            .border(1.dp, edge, shape)
+    ) {
+        Box(
+            Modifier.matchParentSize().background(
+                Brush.linearGradient(
+                    listOf(
+                        accent.copy(alpha = if (dark) 0.075f else 0.035f),
+                        Color.Transparent,
+                        Color.White.copy(alpha = if (dark) 0.025f else 0.10f)
+                    )
+                )
+            )
+        )
+        Box(
+            Modifier.fillMaxWidth().height(1.dp).align(Alignment.TopCenter)
+                .background(
+                    Brush.horizontalGradient(
+                        listOf(Color.Transparent, edge.copy(alpha = 0.85f), Color.Transparent)
+                    )
+                )
+        )
+        content()
+    }
+}
+
+@Composable
+private fun LiquidGlassPanel(
+    modifier: Modifier = Modifier,
+    cornerRadius: Int = 26,
+    highlighted: Boolean = false,
+    shadowElevation: androidx.compose.ui.unit.Dp = 14.dp,
+    content: @Composable BoxScope.() -> Unit
+) {
+    val dark = MaterialTheme.colorScheme.background.red < 0.2f
+    val shape = RoundedCornerShape(cornerRadius.dp)
+    val accent = MaterialTheme.colorScheme.primary
+    val glassColors = if (dark) {
+        listOf(
+            if (highlighted) Color(0xFF51446F).copy(alpha = 0.66f) else Color(0xFF34435B).copy(alpha = 0.58f),
+            Color(0xFF1D2B40).copy(alpha = 0.64f),
+            Color(0xFF1A3542).copy(alpha = 0.58f)
+        )
+    } else {
+        listOf(
+            Color.White.copy(alpha = 0.70f),
+            Color(0xFFF7F9FF).copy(alpha = 0.64f),
+            Color(0xFFEAF1FA).copy(alpha = 0.62f)
+        )
+    }
+    val edge = if (dark) Color.White.copy(alpha = 0.30f) else Color.White.copy(alpha = 0.92f)
+
+    Box(
+        modifier = modifier
+            .shadow(shadowElevation, shape, clip = false)
+            .clip(shape)
+            .background(Brush.linearGradient(glassColors))
             .border(
                 1.dp,
                 Brush.linearGradient(
                     listOf(
                         edge,
-                        accent.copy(alpha = if (dark) 0.28f else 0.16f),
-                        edge.copy(alpha = if (dark) 0.58f else 0.74f)
+                        accent.copy(alpha = if (dark) 0.32f else 0.18f),
+                        edge.copy(alpha = if (dark) 0.62f else 0.78f)
                     )
                 ),
                 shape
             )
     ) {
+        // Layered sheen and colored light simulate the moving optical depth of glass.
         Box(
             Modifier.matchParentSize().background(
                 Brush.verticalGradient(
                     listOf(
-                        Color.White.copy(alpha = if (dark) 0.14f else 0.34f),
-                        Color.White.copy(alpha = if (dark) 0.035f else 0.08f),
+                        Color.White.copy(alpha = if (dark) 0.18f else 0.42f),
+                        Color.White.copy(alpha = if (dark) 0.04f else 0.10f),
                         Color.Transparent,
-                        Color.Black.copy(alpha = if (dark) 0.12f else 0.025f)
+                        Color.Black.copy(alpha = if (dark) 0.13f else 0.025f)
                     )
                 )
             )
@@ -793,29 +851,27 @@ internal fun GlassPanel(
             Modifier.matchParentSize().background(
                 Brush.linearGradient(
                     listOf(
-                        accent.copy(alpha = if (dark) 0.12f else 0.055f),
+                        accent.copy(alpha = if (dark) 0.14f else 0.065f),
                         Color.Transparent,
-                        Color.White.copy(alpha = if (dark) 0.035f else 0.12f)
+                        Color.White.copy(alpha = if (dark) 0.045f else 0.14f)
                     )
                 )
             )
         )
-        if (dark) {
-            Box(
-                Modifier.matchParentSize().background(
-                    Brush.radialGradient(
-                        colors = listOf(accent.copy(alpha = 0.15f), Color.Transparent),
-                        center = Offset(0f, 0f),
-                        radius = 820f
-                    )
+        Box(
+            Modifier.matchParentSize().background(
+                Brush.radialGradient(
+                    colors = listOf(accent.copy(alpha = if (dark) 0.18f else 0.075f), Color.Transparent),
+                    center = Offset(0f, 0f),
+                    radius = 900f
                 )
             )
-        }
+        )
         Box(
             Modifier.fillMaxWidth().height(1.dp).align(Alignment.TopCenter)
                 .background(
                     Brush.horizontalGradient(
-                        listOf(Color.Transparent, edge.copy(alpha = if (dark) 0.95f else 0.88f), Color.Transparent)
+                        listOf(Color.Transparent, edge.copy(alpha = 0.98f), Color.Transparent)
                     )
                 )
         )
@@ -823,7 +879,7 @@ internal fun GlassPanel(
             Modifier.fillMaxWidth().height(1.dp).align(Alignment.BottomCenter)
                 .background(
                     Brush.horizontalGradient(
-                        listOf(Color.Transparent, accent.copy(alpha = if (dark) 0.20f else 0.10f), Color.Transparent)
+                        listOf(Color.Transparent, accent.copy(alpha = if (dark) 0.26f else 0.12f), Color.Transparent)
                     )
                 )
         )
@@ -837,7 +893,7 @@ private fun AidroidTopBar(
     onSettings: () -> Unit,
     onNewChat: () -> Unit
 ) {
-    GlassPanel(
+    LiquidGlassPanel(
         modifier = Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 13.dp, vertical = 7.dp),
         cornerRadius = 25,
         highlighted = selectedScreen == Screen.HOME,
@@ -1144,7 +1200,7 @@ private fun QuickCard(
 @Composable
 private fun AidroidBottomBar(selectedScreen: Screen, onSelect: (Screen) -> Unit) {
     val icons = listOf(Icons.Filled.Home, Icons.Filled.Chat, Icons.Filled.SmartToy, Icons.Filled.Storage, Icons.Filled.Settings)
-    GlassPanel(
+    LiquidGlassPanel(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp).navigationBarsPadding().padding(bottom = 7.dp),
         cornerRadius = 28,
         shadowElevation = 15.dp
