@@ -92,13 +92,16 @@ internal fun parseExplicitAppLaunchQuery(message: String): String? {
     ) return null
 
     val command = Regex(
-        """(?iu)^\s*(?:(?:эй\s+)?(?:aidroid|аидроид)\s*[,:\-]?\s*)?(?:(?:можешь|can you)[,\s]+)?(?:(?:пожалуйста|please)[,\s]+)?(?:открой|откройте|открыть|запусти|запустите|запустить|зайди\s+в|перейди\s+в|open|launch|start)\s+(?:(?:мне|приложение|app|the app)\s+)*(.+?)\s*[.!?]*\s*$"""
+        """(?iu)^\s*(?:(?:эй\s+)?(?:aidroid|аидроид)\s*[,:\-]?\s*)?(?:(?:можешь|can you|пожалуйста|please)[,\s]+)*(?:открой|откройте|открыть|запусти|запустите|запустить|зайди\s+в|перейди\s+в|open|launch|start)\s+(?:(?:мне|приложение|app|the app)\s+)*(.+?)(?:\s+(?:пожалуйста|please))?\s*[.!?]*\s*$"""
     )
     return command.find(message)?.groupValues?.getOrNull(1)
         ?.trim()
         ?.trimEnd('.', '!', '?', ',')
         ?.trim()
-        ?.takeIf { it.isNotBlank() && it.length <= 100 }
+        ?.takeIf {
+            it.isNotBlank() && it.length <= 100 &&
+                !Regex("""(?iu)\\s+(?:и|а потом|and|then)\\s+""").containsMatchIn(it)
+        }
 }
 
 internal fun hasExplicitAppLaunchIntent(message: String): Boolean =
