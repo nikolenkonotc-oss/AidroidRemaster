@@ -169,6 +169,7 @@ import dev.chrisbanes.haze.HazeInput
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.glass.GlassStyle
 import dev.chrisbanes.haze.glass.GlassOptics
+import dev.chrisbanes.haze.glass.OpticalSizeValue
 import dev.chrisbanes.haze.glass.GlassReducedMotionPolicy
 import dev.chrisbanes.haze.glass.GlassTransformPivot
 import dev.chrisbanes.haze.glass.GlassTransformTarget
@@ -837,7 +838,7 @@ private fun LiquidGlassPanel(
                     refractionStrength = 0f,
                     refractionHeightFraction = 0f,
                     refractionDisplacement = 0.dp,
-                    blurRadius = 10.dp
+                    blurRadius = OpticalSizeValue.Fixed(10.dp)
                 )
             )
             specularIntensity(0f)
