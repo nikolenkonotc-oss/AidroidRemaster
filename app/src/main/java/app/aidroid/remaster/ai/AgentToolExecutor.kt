@@ -82,7 +82,7 @@ class AgentToolExecutor(
             "calculator", "current_datetime" -> AgentToolResult(BuiltInTools.execute(name, arguments))
             "android_device_status" -> AgentToolResult(AndroidControlTools.readDeviceStatus(appContext))
             "android_list_apps" -> AgentToolResult(AndroidControlTools.listLaunchableApps(appContext, arguments))
-            "android_open_app", "android_open_settings", "android_open_settings_panel",
+            "android_open_app", "android_open_app_settings", "android_open_settings", "android_open_settings_panel",
             "android_set_media_volume", "android_set_display_parameter" ->
                 AndroidControlTools.prepare(name, arguments, chatId, appContext)
             "android_file_list", "android_file_read" ->
