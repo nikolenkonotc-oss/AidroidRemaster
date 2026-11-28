@@ -156,10 +156,12 @@ import java.util.Locale
 import java.net.HttpURLConnection
 import java.net.URL
 import kotlinx.coroutines.launch
-import dev.chrisbanes.haze.HazeFeatureFlags
 import dev.chrisbanes.haze.HazeInput
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.glass.GlassStyle
+import dev.chrisbanes.haze.glass.GlassReducedMotionPolicy
+import dev.chrisbanes.haze.glass.GlassTransformPivot
+import dev.chrisbanes.haze.glass.GlassTransformTarget
 import dev.chrisbanes.haze.glass.hazeGlass
 import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
@@ -197,7 +199,6 @@ private val MIGRATION_2_3 = object : Migration(2, 3) {
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        HazeFeatureFlags.isPlatformBackdropEnabled = true
         val database = Room.databaseBuilder(
             applicationContext,
             AidroidDatabase::class.java,
@@ -719,13 +720,11 @@ internal fun GlassPanel(
     shadowElevation: androidx.compose.ui.unit.Dp? = null,
     content: @Composable BoxScope.() -> Unit
 ) {
-    // Content surfaces stay calm and opaque enough for comfortable reading.
-    // Apple's Liquid Glass guidance reserves the stronger glass layer for navigation and controls.
     val dark = MaterialTheme.colorScheme.background.red < 0.2f
-    val targetShadow = shadowElevation ?: if (dark) 14.dp else 6.dp
+    val targetShadow = shadowElevation ?: if (dark) 8.dp else 4.dp
     val animatedShadow by animateDpAsState(
         targetValue = targetShadow,
-        animationSpec = spring(dampingRatio = 0.92f, stiffness = Spring.StiffnessMediumLow),
+        animationSpec = spring(dampingRatio = 0.96f, stiffness = Spring.Stiffness.MediumLow),
         label = "content-panel-shadow"
     )
     val panelShadow = if (animateShadow) animatedShadow else targetShadow
@@ -733,44 +732,36 @@ internal fun GlassPanel(
     val accent = MaterialTheme.colorScheme.primary
     val panelColors = if (dark) {
         listOf(
-            if (highlighted) Color(0xFF252941) else Color(0xFF1B2435),
-            Color(0xFF151E2D),
-            Color(0xFF182634)
+            if (highlighted) Color(0xFF34445D).copy(alpha = 0.58f) else Color(0xFF26364B).copy(alpha = 0.54f),
+            Color(0xFF1B293A).copy(alpha = 0.64f),
+            Color(0xFF142434).copy(alpha = 0.66f)
         )
     } else {
         listOf(
-            if (highlighted) Color(0xFFFFFFFF) else Color(0xFFFCFDFF),
-            Color(0xFFF4F6FB),
-            Color(0xFFEEF2F8)
+            if (highlighted) Color.White.copy(alpha = 0.86f) else Color(0xFFFCFDFF).copy(alpha = 0.82f),
+            Color(0xFFF4F6FC).copy(alpha = 0.78f),
+            Color(0xFFEAF0F8).copy(alpha = 0.76f)
         )
     }
-    val edge = if (dark) Color.White.copy(alpha = 0.11f) else Color(0xFFD8DFEA)
+    val edge = if (dark) Color.White.copy(alpha = 0.075f) else Color(0xFF74829B).copy(alpha = 0.20f)
 
     Box(
         modifier = modifier
             .shadow(panelShadow, shape, clip = false)
             .clip(shape)
             .background(Brush.linearGradient(panelColors))
-            .border(1.dp, edge, shape)
+            .border(0.8.dp, edge, shape)
     ) {
         Box(
             Modifier.matchParentSize().background(
                 Brush.linearGradient(
                     listOf(
-                        accent.copy(alpha = if (dark) 0.075f else 0.035f),
+                        accent.copy(alpha = if (dark) 0.045f else 0.035f),
                         Color.Transparent,
-                        Color.White.copy(alpha = if (dark) 0.025f else 0.10f)
+                        Color.White.copy(alpha = if (dark) 0.018f else 0.055f)
                     )
                 )
             )
-        )
-        Box(
-            Modifier.fillMaxWidth().height(1.dp).align(Alignment.TopCenter)
-                .background(
-                    Brush.horizontalGradient(
-                        listOf(Color.Transparent, edge.copy(alpha = 0.85f), Color.Transparent)
-                    )
-                )
         )
         content()
     }
@@ -782,29 +773,39 @@ private fun LiquidGlassPanel(
     modifier: Modifier = Modifier,
     cornerRadius: Int = 26,
     highlighted: Boolean = false,
-    clear: Boolean = false,
-    shadowElevation: androidx.compose.ui.unit.Dp = 14.dp,
+    shadowElevation: androidx.compose.ui.unit.Dp = 9.dp,
+    interactionSource: MutableInteractionSource? = null,
     content: @Composable BoxScope.() -> Unit
 ) {
-    val dark = MaterialTheme.colorScheme.background.red < 0.2f
+    val accent = MaterialTheme.colorScheme.primary
     val shape = RoundedCornerShape(cornerRadius.dp)
-    val backdropColor = if (dark) Color(0xFF171A2A).copy(alpha = 0.16f) else Color.White.copy(alpha = 0.12f)
-    val tintColor = if (dark) {
-        Color(0xFFBBA8FF).copy(alpha = if (highlighted) 0.11f else 0.075f)
-    } else {
-        Color(0xFFF1EDFF).copy(alpha = if (highlighted) 0.21f else 0.15f)
-    }
-    val edgeColor = if (dark) Color.White.copy(alpha = 0.34f) else Color.White.copy(alpha = 0.86f)
-    val baseStyle = if (clear) GlassStyle.clear else GlassStyle.regular
-    val glassStyle = remember(dark, highlighted, clear, shape) {
-        baseStyle.then {
-            backgroundColor(backdropColor)
-            tint(tintColor)
+    val glassStyle = remember(highlighted, shape, interactionSource != null) {
+        GlassStyle.regular.then {
             shape(shape)
-            specularIntensity(if (highlighted) 0.84f else 0.72f)
-            ambientResponse(0.38f)
-            edgeSoftness(8.dp)
-            chromaticAberrationStrength(if (clear) 0.10f else 0.055f)
+            tint(accent.copy(alpha = if (highlighted) 0.085f else 0.045f))
+            if (interactionSource != null) {
+                hovered {
+                    lightingIntensity(0.34f)
+                }
+                focused {
+                    lightingIntensity(0.34f)
+                }
+                pressed {
+                    animate(
+                        toSpec = spring(dampingRatio = 0.94f, stiffness = Spring.Stiffness.Medium),
+                        fromSpec = spring(dampingRatio = 0.96f, stiffness = Spring.Stiffness.MediumLow)
+                    ) {
+                        lightingIntensity(0.76f)
+                        refractionMultiplier(1.045f)
+                        whitePointDelta(0.025f)
+                        scale(0.99f)
+                    }
+                }
+                interactionLightRadiusFraction(0.78f)
+                interactionPositionAnimationSpec(
+                    spring(dampingRatio = 1f, stiffness = Spring.Stiffness.Medium)
+                )
+            }
         }
     }
 
@@ -812,20 +813,12 @@ private fun LiquidGlassPanel(
         modifier = modifier
             .shadow(shadowElevation, shape, clip = false)
             .hazeGlass(
-                input = HazeInput.Backdrop(hazeState),
-                style = glassStyle
-            )
-            .clip(shape)
-            .border(
-                1.dp,
-                Brush.linearGradient(
-                    listOf(
-                        edgeColor,
-                        MaterialTheme.colorScheme.primary.copy(alpha = if (dark) 0.28f else 0.16f),
-                        edgeColor.copy(alpha = if (dark) 0.58f else 0.72f)
-                    )
-                ),
-                shape
+                input = HazeInput.Sources(hazeState),
+                style = glassStyle,
+                interactionSource = interactionSource,
+                interactionTransformTarget = GlassTransformTarget.MaterialOnly,
+                interactionTransformPivot = GlassTransformPivot.Pointer,
+                interactionReducedMotionPolicy = GlassReducedMotionPolicy.System
             )
     ) {
         content()
@@ -839,89 +832,143 @@ private fun AidroidTopBar(
     onSettings: () -> Unit,
     onNewChat: () -> Unit
 ) {
-    LiquidGlassPanel(
-        hazeState = hazeState,
-        modifier = Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 13.dp, vertical = 7.dp),
-        cornerRadius = 25,
-        highlighted = selectedScreen == Screen.HOME,
-        shadowElevation = if (selectedScreen == Screen.HOME) 15.dp else 10.dp
-    ) {
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 15.dp, vertical = 9.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            AnimatedContent(
-                targetState = selectedScreen,
-                transitionSpec = {
-                    (fadeIn(tween(150)) + slideInHorizontally(
-                        initialOffsetX = { it / 24 },
-                        animationSpec = tween(190, easing = FastOutSlowInEasing)
-                    )).togetherWith(fadeOut(tween(110)))
-                },
-                label = "top-bar-title"
-            ) { screen ->
-                if (screen == Screen.HOME) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(
-                            Modifier.size(43.dp).shadow(12.dp, RoundedCornerShape(15.dp), clip = false)
-                                .clip(RoundedCornerShape(15.dp))
-                                .background(Brush.linearGradient(listOf(Color(0xFFE4D9FF), Violet, Color(0xFF6550B8))))
-                                .border(1.dp, Color.White.copy(alpha = 0.70f), RoundedCornerShape(15.dp)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Image(
-                                painter = painterResource(R.mipmap.ic_launcher_foreground),
-                                contentDescription = "Aidroid Remaster",
-                                modifier = Modifier.size(35.dp)
-                            )
-                        }
-                        Spacer(Modifier.width(11.dp))
-                        Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                            Text(
-                                "AIDROID",
-                                color = MaterialTheme.colorScheme.onBackground,
-                                fontWeight = FontWeight.Black,
-                                letterSpacing = 2.2.sp
-                            )
-                            Text(
-                                "REMASTER  /  AI STUDIO",
-                                color = MaterialTheme.colorScheme.secondary,
-                                style = MaterialTheme.typography.labelSmall,
-                                letterSpacing = 1.25.sp
-                            )
-                        }
-                    }
-                } else {
-                    Text(
-                        screen.label,
-                        color = MaterialTheme.colorScheme.onBackground,
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = (-0.25).sp
-                    )
-                }
-            }
+    val dark = MaterialTheme.colorScheme.background.red < 0.2f
+    val isHome = selectedScreen == Screen.HOME
+    // Intentionally switch sizes immediately: the longer home brand gets compact actions,
+    // while section titles give the actions their full size.
+    val actionSize = if (isHome) 35.dp else 42.dp
+    val actionGap = if (isHome) 5.dp else 9.dp
+    val toolbarInteraction = remember { MutableInteractionSource() }
+    val squareBacking = if (dark) Color(0xFF080F1B) else Color(0xFFF0F1F8)
 
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                val buttonShape = CircleShape
+    Box(
+        Modifier.fillMaxWidth()
+            .background(
+                Brush.verticalGradient(
+                    listOf(
+                        squareBacking.copy(alpha = 0.96f),
+                        squareBacking.copy(alpha = 0.76f),
+                        squareBacking.copy(alpha = 0.26f)
+                    )
+                )
+            )
+            .statusBarsPadding()
+            .padding(horizontal = 13.dp, vertical = 6.dp)
+    ) {
+        LiquidGlassPanel(
+            hazeState = hazeState,
+            modifier = Modifier.fillMaxWidth(),
+            cornerRadius = 27,
+            highlighted = isHome,
+            shadowElevation = 8.dp,
+            interactionSource = toolbarInteraction
+        ) {
+            Row(
+                Modifier.fillMaxWidth()
+                    .heightIn(min = 60.dp)
+                    .padding(horizontal = 15.dp, vertical = 7.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 Box(
-                    Modifier.size(39.dp).clip(buttonShape)
-                        .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.28f))
-                        .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.20f), buttonShape)
-                        .pressScaleClickable(onClick = onNewChat),
-                    contentAlignment = Alignment.Center
+                    Modifier.weight(1f),
+                    contentAlignment = Alignment.CenterStart
                 ) {
-                    Icon(Icons.Filled.Add, "Новый чат", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(21.dp))
+                    if (isHome) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(
+                                Modifier.size(40.dp)
+                                    .shadow(8.dp, RoundedCornerShape(14.dp), clip = false)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(
+                                        Brush.linearGradient(
+                                            listOf(Color(0xFFE4D9FF), Violet, Color(0xFF6550B8))
+                                        )
+                                    )
+                                    .border(
+                                        1.dp,
+                                        Color.White.copy(alpha = 0.32f),
+                                        RoundedCornerShape(14.dp)
+                                    ),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Image(
+                                    painter = painterResource(R.mipmap.ic_launcher_foreground),
+                                    contentDescription = "Aidroid Remaster",
+                                    modifier = Modifier.size(33.dp)
+                                )
+                            }
+                            Spacer(Modifier.width(10.dp))
+                            Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                                Text(
+                                    "AIDROID",
+                                    color = MaterialTheme.colorScheme.onBackground,
+                                    fontWeight = FontWeight.Black,
+                                    letterSpacing = 2.0.sp,
+                                    maxLines = 1
+                                )
+                                Text(
+                                    "REMASTER  /  AI STUDIO",
+                                    color = MaterialTheme.colorScheme.secondary,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    letterSpacing = 1.0.sp,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    } else {
+                        Text(
+                            selectedScreen.label,
+                            color = MaterialTheme.colorScheme.onBackground,
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = (-0.25).sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
-                Box(
-                    Modifier.size(39.dp).clip(buttonShape)
-                        .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.28f))
-                        .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.20f), buttonShape)
-                        .pressScaleClickable(onClick = onSettings),
-                    contentAlignment = Alignment.Center
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(actionGap)
                 ) {
-                    Icon(Icons.Filled.Tune, "Настройки", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(19.dp))
+                    Box(
+                        Modifier.size(actionSize)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.055f))
+                            .clickable(
+                                interactionSource = toolbarInteraction,
+                                indication = null,
+                                onClick = onNewChat
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            Icons.Filled.Add,
+                            contentDescription = "Новый чат",
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(if (isHome) 20.dp else 22.dp)
+                        )
+                    }
+                    Box(
+                        Modifier.size(actionSize)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.035f))
+                            .clickable(
+                                interactionSource = toolbarInteraction,
+                                indication = null,
+                                onClick = onSettings
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            Icons.Filled.Tune,
+                            contentDescription = "Настройки",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(if (isHome) 18.dp else 20.dp)
+                        )
+                    }
                 }
             }
         }
@@ -1145,78 +1192,126 @@ private fun AidroidBottomBar(
     hazeState: HazeState,
     onSelect: (Screen) -> Unit
 ) {
-    val icons = listOf(Icons.Filled.Home, Icons.Filled.Chat, Icons.Filled.SmartToy, Icons.Filled.Storage, Icons.Filled.Settings)
-    LiquidGlassPanel(
-        hazeState = hazeState,
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp).navigationBarsPadding().padding(bottom = 7.dp),
-        cornerRadius = 28,
-        clear = true,
-        shadowElevation = 15.dp
+    val screens = Screen.values()
+    val icons = listOf(
+        Icons.Filled.Home,
+        Icons.Filled.Chat,
+        Icons.Filled.SmartToy,
+        Icons.Filled.Storage,
+        Icons.Filled.Settings
+    )
+    val selectedIndex = screens.indexOf(selectedScreen).coerceAtLeast(0)
+    val dark = MaterialTheme.colorScheme.background.red < 0.2f
+    val squareBacking = if (dark) Color(0xFF080F1B) else Color(0xFFF0F1F8)
+    val dockInteraction = remember { MutableInteractionSource() }
+
+    Box(
+        Modifier.fillMaxWidth()
+            .background(
+                Brush.verticalGradient(
+                    listOf(
+                        squareBacking.copy(alpha = 0.12f),
+                        squareBacking.copy(alpha = 0.72f),
+                        squareBacking.copy(alpha = 0.96f)
+                    )
+                )
+            )
+            .navigationBarsPadding()
+            .padding(horizontal = 12.dp, vertical = 5.dp)
     ) {
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 5.dp, vertical = 7.dp),
-            verticalAlignment = Alignment.CenterVertically
+        LiquidGlassPanel(
+            hazeState = hazeState,
+            modifier = Modifier.fillMaxWidth(),
+            cornerRadius = 29,
+            shadowElevation = 8.dp,
+            interactionSource = dockInteraction
         ) {
-            Screen.values().forEachIndexed { index, screen ->
-                val selected = selectedScreen == screen
-                val interaction = remember { MutableInteractionSource() }
-                val pressed by interaction.collectIsPressedAsState()
-                val scale by animateFloatAsState(
-                    targetValue = if (pressed) 0.94f else 1f,
-                    animationSpec = tween(125, easing = FastOutSlowInEasing),
-                    label = "nav-press-${screen.name}"
-                )
-                val iconTint by animateColorAsState(
-                    targetValue = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                    animationSpec = tween(170, easing = FastOutSlowInEasing),
-                    label = "nav-tint-${screen.name}"
-                )
-                val indicatorAlpha by animateFloatAsState(
-                    targetValue = if (selected) 1f else 0f,
-                    animationSpec = tween(170, easing = FastOutSlowInEasing),
-                    label = "nav-indicator-${screen.name}"
+            BoxWithConstraints(
+                Modifier.fillMaxWidth()
+                    .padding(horizontal = 5.dp, vertical = 4.dp)
+                    .height(66.dp)
+            ) {
+                val tabWidth = maxWidth / screens.size
+                val indicatorOffset by animateDpAsState(
+                    targetValue = tabWidth * selectedIndex + 3.dp,
+                    animationSpec = spring(
+                        dampingRatio = 0.94f,
+                        stiffness = Spring.Stiffness.MediumLow
+                    ),
+                    label = "bottom-tab-glass-indicator"
                 )
 
-                Column(
-                    Modifier.weight(1f)
-                        .graphicsLayer { scaleX = scale; scaleY = scale }
+                Box(
+                    Modifier.offset(x = indicatorOffset)
+                        .width(tabWidth - 6.dp)
+                        .height(60.dp)
+                        .align(Alignment.CenterStart)
                         .clip(RoundedCornerShape(20.dp))
-                        .clickable(interactionSource = interaction, indication = null) { onSelect(screen) }
-                        .padding(vertical = 3.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(2.dp)
-                ) {
-                    Box(contentAlignment = Alignment.Center, modifier = Modifier.size(width = 56.dp, height = 35.dp)) {
-                        Box(
-                            Modifier.fillMaxSize()
-                                .graphicsLayer { alpha = indicatorAlpha }
-                                .clip(CircleShape)
-                                .background(
-                                    Brush.horizontalGradient(
-                                        listOf(
-                                            MaterialTheme.colorScheme.primary.copy(alpha = 0.18f),
-                                            MaterialTheme.colorScheme.secondary.copy(alpha = 0.18f),
-                                            MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
-                                        )
-                                    )
+                        .background(
+                            Brush.linearGradient(
+                                listOf(
+                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.17f),
+                                    MaterialTheme.colorScheme.secondary.copy(alpha = 0.085f)
                                 )
-                                .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.24f), CircleShape)
+                            )
                         )
-                        Icon(
-                            icons[index],
-                            contentDescription = screen.label,
-                            tint = iconTint,
-                            modifier = Modifier.size(22.dp)
+                        .border(
+                            0.8.dp,
+                            MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
+                            RoundedCornerShape(20.dp)
                         )
+                )
+
+                Row(
+                    Modifier.fillMaxSize(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    screens.forEachIndexed { index, screen ->
+                        val selected = selectedScreen == screen
+                        val iconTint by animateColorAsState(
+                            targetValue = if (selected) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                            animationSpec = tween(170, easing = FastOutSlowInEasing),
+                            label = "nav-icon-tint-${screen.name}"
+                        )
+                        val labelTint by animateColorAsState(
+                            targetValue = if (selected) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                            animationSpec = tween(190, easing = FastOutSlowInEasing),
+                            label = "nav-label-tint-${screen.name}"
+                        )
+
+                        Column(
+                            Modifier.weight(1f)
+                                .fillMaxHeight()
+                                .clip(RoundedCornerShape(19.dp))
+                                .clickable(
+                                    interactionSource = dockInteraction,
+                                    indication = null
+                                ) { onSelect(screen) }
+                                .padding(horizontal = 1.dp, vertical = 6.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically)
+                        ) {
+                            Icon(
+                                icons[index],
+                                contentDescription = screen.label,
+                                tint = iconTint,
+                                modifier = Modifier.size(21.dp)
+                            )
+                            Text(
+                                screen.label,
+                                color = labelTint,
+                                fontSize = 9.5.sp,
+                                letterSpacing = (-0.15).sp,
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis,
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                            )
+                        }
                     }
-                    Text(
-                        screen.label,
-                        color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontSize = 10.5.sp,
-                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                        maxLines = 1,
-                        softWrap = false
-                    )
                 }
             }
         }
@@ -1410,6 +1505,13 @@ private fun ChatListScreen(
     var deleteTarget by remember { mutableStateOf<ChatEntity?>(null) }
     val filtered = (if (archived) archivedChats else activeChats)
         .filter { it.title.contains(query, ignoreCase = true) }
+    val count = filtered.size
+    val countWord = when {
+        count % 100 in 11..14 -> "диалогов"
+        count % 10 == 1 -> "диалог"
+        count % 10 in 2..4 -> "диалога"
+        else -> "диалогов"
+    }
 
     Column(
         Modifier.fillMaxSize().padding(horizontal = 18.dp),
@@ -1430,7 +1532,7 @@ private fun ChatListScreen(
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    if (archived) "${filtered.size} сохранённых диалогов" else "${filtered.size} диалогов",
+                    if (archived) "${filtered.size} сохранённых диалогов" else "$count $countWord",
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     style = MaterialTheme.typography.bodySmall
                 )
@@ -1480,99 +1582,117 @@ private fun ChatListScreen(
             )
         }
 
-        GlassPanel(modifier = Modifier.fillMaxWidth(), cornerRadius = 21) {
-            OutlinedTextField(
-                value = query,
-                onValueChange = { query = it },
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 5.dp, vertical = 3.dp),
-                placeholder = { Text("Поиск по чатам") },
-                leadingIcon = { Icon(Icons.Filled.Search, null) },
-                trailingIcon = {
-                    if (query.isNotEmpty()) {
-                        PressAnimatedIconButton(
-                            onClick = { query = "" },
-                            icon = Icons.Filled.Close,
-                            contentDescription = "Очистить поиск",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                },
-                singleLine = true,
-                shape = RoundedCornerShape(17.dp),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedTextColor = MaterialTheme.colorScheme.onSurface,
-                    unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
-                    focusedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.55f),
-                    unfocusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.20f),
-                    focusedContainerColor = Color.Transparent,
-                    unfocusedContainerColor = Color.Transparent,
-                    cursorColor = MaterialTheme.colorScheme.primary
-                )
+        OutlinedTextField(
+            value = query,
+            onValueChange = { query = it },
+            modifier = Modifier.fillMaxWidth(),
+            placeholder = { Text("Поиск по чатам") },
+            leadingIcon = { Icon(Icons.Filled.Search, null) },
+            trailingIcon = {
+                if (query.isNotEmpty()) {
+                    PressAnimatedIconButton(
+                        onClick = { query = "" },
+                        icon = Icons.Filled.Close,
+                        contentDescription = "Очистить поиск",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            },
+            singleLine = true,
+            shape = RoundedCornerShape(21.dp),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedTextColor = MaterialTheme.colorScheme.onSurface,
+                unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
+                focusedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.42f),
+                unfocusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.12f),
+                focusedContainerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.40f),
+                unfocusedContainerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.30f),
+                cursorColor = MaterialTheme.colorScheme.primary
             )
-        }
+        )
 
-        Row(
+        BoxWithConstraints(
             Modifier.fillMaxWidth()
                 .clip(RoundedCornerShape(18.dp))
-                .background(
-                    if (MaterialTheme.colorScheme.background.red < 0.2f) MaterialTheme.colorScheme.surface.copy(alpha = 0.42f)
-                    else Color(0xFFE9E6F0)
+                .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.24f))
+                .border(
+                    1.dp,
+                    MaterialTheme.colorScheme.outline.copy(alpha = 0.12f),
+                    RoundedCornerShape(18.dp)
                 )
-                .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.18f), RoundedCornerShape(18.dp))
-                .padding(4.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                .padding(4.dp)
+                .height(51.dp)
         ) {
-            listOf(false to "Все чаты", true to "Архив").forEach { (isArchive, label) ->
-                val selected = archived == isArchive
-                val tabProgress by animateFloatAsState(
-                    targetValue = if (selected) 1f else 0f,
-                    animationSpec = tween(230, easing = FastOutSlowInEasing),
-                    label = "chat-filter-progress"
-                )
-                val tabTint by animateColorAsState(
-                    targetValue = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                    animationSpec = tween(230, easing = FastOutSlowInEasing),
-                    label = "chat-filter-tint"
-                )
-                Row(
-                    Modifier.weight(1f)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(
-                            Brush.linearGradient(
-                                listOf(
-                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.24f * tabProgress),
-                                    MaterialTheme.colorScheme.secondary.copy(alpha = 0.15f * tabProgress)
-                                )
+            val segmentWidth = maxWidth / 2
+            val indicatorOffset by animateDpAsState(
+                targetValue = if (archived) segmentWidth else 0.dp,
+                animationSpec = spring(
+                    dampingRatio = 0.94f,
+                    stiffness = Spring.Stiffness.MediumLow
+                ),
+                label = "chat-filter-glass-indicator"
+            )
+
+            Box(
+                Modifier.offset(x = indicatorOffset)
+                    .width(segmentWidth)
+                    .fillMaxHeight()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(
+                        Brush.linearGradient(
+                            listOf(
+                                MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
+                                MaterialTheme.colorScheme.secondary.copy(alpha = 0.075f)
                             )
                         )
-                        .border(
-                            1.dp,
-                            MaterialTheme.colorScheme.primary.copy(alpha = 0.28f * tabProgress),
-                            RoundedCornerShape(14.dp)
-                        )
-                        .pressScaleClickable(onClick = {
-                            if (archived != isArchive) {
-                                onToggleArchived(isArchive)
-                                query = ""
+                    )
+                    .border(
+                        0.8.dp,
+                        MaterialTheme.colorScheme.primary.copy(alpha = 0.11f),
+                        RoundedCornerShape(14.dp)
+                    )
+            )
+
+            Row(Modifier.fillMaxSize()) {
+                listOf(false to "Все чаты", true to "Архив").forEach { (isArchive, label) ->
+                    val selected = archived == isArchive
+                    val tabTint by animateColorAsState(
+                        targetValue = if (selected) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                        animationSpec = tween(170, easing = FastOutSlowInEasing),
+                        label = "chat-filter-tint"
+                    )
+                    Row(
+                        Modifier.weight(1f)
+                            .fillMaxHeight()
+                            .clip(RoundedCornerShape(14.dp))
+                            .clickable(indication = null, interactionSource = remember { MutableInteractionSource() }) {
+                                if (archived != isArchive) {
+                                    onToggleArchived(isArchive)
+                                    query = ""
+                                }
                             }
-                        })
-                        .padding(vertical = 11.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.Center
-                ) {
-                    Icon(
-                        if (isArchive) Icons.Filled.Archive else Icons.Filled.Forum,
-                        contentDescription = null,
-                        tint = tabTint,
-                        modifier = Modifier.size(17.dp)
-                    )
-                    Spacer(Modifier.width(7.dp))
-                    Text(
-                        label,
-                        color = if (selected) MaterialTheme.colorScheme.onSurface else tabTint,
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
-                    )
+                            .padding(horizontal = 5.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center
+                    ) {
+                        Icon(
+                            if (isArchive) Icons.Filled.Archive else Icons.Filled.Forum,
+                            contentDescription = null,
+                            tint = tabTint,
+                            modifier = Modifier.size(17.dp)
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            label,
+                            color = if (selected) MaterialTheme.colorScheme.onSurface else tabTint,
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
             }
         }
@@ -1590,23 +1710,15 @@ private fun ChatListScreen(
                 targetState = archived,
                 modifier = Modifier.weight(1f).fillMaxWidth(),
                 transitionSpec = {
-                    (fadeIn(tween(280, easing = FastOutSlowInEasing)) +
+                    (fadeIn(tween(190, easing = FastOutSlowInEasing)) +
                         slideInVertically(
-                            initialOffsetY = { height -> height / 12 },
-                            animationSpec = tween(280, easing = FastOutSlowInEasing)
-                        ) +
-                        scaleIn(
-                            initialScale = 0.965f,
-                            animationSpec = tween(280, easing = FastOutSlowInEasing)
+                            initialOffsetY = { height -> height / 34 },
+                            animationSpec = tween(230, easing = FastOutSlowInEasing)
                         )).togetherWith(
-                        fadeOut(tween(150, easing = FastOutSlowInEasing)) +
+                        fadeOut(tween(130, easing = FastOutSlowInEasing)) +
                             slideOutVertically(
-                                targetOffsetY = { height -> -height / 18 },
-                                animationSpec = tween(150, easing = FastOutSlowInEasing)
-                            ) +
-                            scaleOut(
-                                targetScale = 0.985f,
-                                animationSpec = tween(150, easing = FastOutSlowInEasing)
+                                targetOffsetY = { height -> -height / 48 },
+                                animationSpec = tween(180, easing = FastOutSlowInEasing)
                             )
                     )
                 },
