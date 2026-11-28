@@ -9,6 +9,7 @@
 - [x] Provider adapters: OpenAI Responses, OpenAI-compatible chat, Anthropic Messages, Gemini generateContent
 - [x] Model discovery for OpenAI-compatible endpoints, Anthropic, Gemini and Ollama
 - [x] First agent runtime with per-chat turn serialization and persisted assistant messages
+- [x] Allow-listed Android settings, display/audio controls, and user-confirmed launch of installed apps
 - [x] Safe built-in calculator and current date/time tools
 - [x] Provider and agent configuration screens with reasoning-mode selection
 
