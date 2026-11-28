@@ -482,8 +482,8 @@ object AndroidControlTools {
             .distinctBy { it.packageName }
     }
 
-    fun openLaunchableApp(context: Context, arguments: JsonObject): AgentToolResult {
-        val query = arguments["app"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+    fun openLaunchableApp(context: Context, appQuery: String): AgentToolResult {
+        val query = appQuery.trim()
         val packageManager = context.packageManager
         val app = resolveLaunchableApp(discoverLaunchableApps(context), query)
         val launchIntent = packageManager.getLaunchIntentForPackage(app.packageName)

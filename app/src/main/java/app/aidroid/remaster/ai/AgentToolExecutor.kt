@@ -82,7 +82,10 @@ class AgentToolExecutor(
             "calculator", "current_datetime" -> AgentToolResult(BuiltInTools.execute(name, arguments))
             "android_device_status" -> AgentToolResult(AndroidControlTools.readDeviceStatus(appContext))
             "android_open_app" -> withContext(Dispatchers.IO) {
-                AndroidControlTools.openLaunchableApp(appContext, arguments)
+                AndroidControlTools.openLaunchableApp(
+                    appContext,
+                    arguments["app"]?.jsonPrimitive?.contentOrNull.orEmpty()
+                )
             }
             "android_list_apps" -> AgentToolResult(AndroidControlTools.listLaunchableApps(appContext, arguments))
             "android_open_settings", "android_open_settings_panel",

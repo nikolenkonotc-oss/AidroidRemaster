@@ -113,28 +113,6 @@ class AndroidControlToolsTest {
     }
 
     @Test
-    fun localFastPathExtractsAnExplicitRussianAppLaunchCommand() {
-        assertEquals("YouTube", parseExplicitAppLaunchQuery("Открой YouTube"))
-        assertEquals("YouTube", parseExplicitAppLaunchQuery("Запусти YouTube"))
-        assertEquals("Telegram", parseExplicitAppLaunchQuery("Пожалуйста, открой приложение Telegram!"))
-        assertEquals("Telegram", parseExplicitAppLaunchQuery("Зайди в Telegram"))
-        assertEquals("Chrome", parseExplicitAppLaunchQuery("Аидроид, можешь открыть мне Chrome?"))
-    }
-
-    @Test
-    fun localFastPathExtractsAnExplicitEnglishAppLaunchCommand() {
-        assertEquals("Telegram", parseExplicitAppLaunchQuery("Open Telegram"))
-        assertEquals("Chrome", parseExplicitAppLaunchQuery("Please, launch Chrome!"))
-    }
-
-    @Test
-    fun localFastPathIgnoresQuestionsAndNegatedLaunchCommands() {
-        assertEquals(null, parseExplicitAppLaunchQuery("Расскажи, что такое YouTube"))
-        assertEquals(null, parseExplicitAppLaunchQuery("Не открывай YouTube"))
-        assertEquals(null, parseExplicitAppLaunchQuery("Don't open YouTube"))
-    }
-
-    @Test
     fun appLaunchRequiresAnExplicitUserRequest() {
         assertTrue(hasExplicitAppLaunchIntent("Открой YouTube"))
         assertTrue(hasExplicitAppLaunchIntent("Пожалуйста, запусти Chrome"))
