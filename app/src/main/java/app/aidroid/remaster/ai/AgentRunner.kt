@@ -14,6 +14,7 @@ import java.net.SocketTimeoutException
 import java.net.UnknownHostException
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -22,6 +23,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.contentOrNull
@@ -44,8 +46,9 @@ class AgentRunner(
     private val attachmentStorage: AttachmentStorage,
     private val providerClient: ProviderHttpClient = ProviderHttpClient()
 ) {
-    private val toolExecutor = AgentToolExecutor(context.applicationContext, providers, attachmentStorage)
-    private val documentExtractor = DocumentTextExtractor(context.applicationContext, attachmentStorage)
+    private val appContext = context.applicationContext
+    private val toolExecutor = AgentToolExecutor(appContext, providers, attachmentStorage)
+    private val documentExtractor = DocumentTextExtractor(appContext, attachmentStorage)
     private val chatLocks = ConcurrentHashMap<Long, Mutex>()
     // The UI can display only one approval dialog at a time, even when separate chats run concurrently.
     private val approvalLock = Mutex()
@@ -77,6 +80,32 @@ class AgentRunner(
 
     private suspend fun executeResponse(chatId: Long, webSearchEnabled: Boolean): AgentRunResult {
         return try {
+            val basePreferences = providers.agentPreferences()
+            val savedMessages = chatDao.getMessagesForInference(chatId)
+            val latestUserRequest = savedMessages.lastOrNull { it.role == "user" }?.content.orEmpty()
+
+            // Handle an unambiguous app launch locally before contacting an LLM.
+            val directAppQuery = if ("android_app_launcher" in basePreferences.enabledTools) {
+                parseExplicitAppLaunchQuery(latestUserRequest)
+            } else null
+            if (directAppQuery != null) {
+                val launchResult = runCatching {
+                    withContext(Dispatchers.IO) {
+                        AndroidControlTools.openLaunchableApp(appContext, directAppQuery)
+                    }
+                }
+                return launchResult.fold(
+                    onSuccess = { saveResult(chatId, true, it.text) },
+                    onFailure = { error ->
+                        saveResult(
+                            chatId,
+                            false,
+                            "Не удалось открыть приложение «" + directAppQuery + "»: " + describeFailure(error)
+                        )
+                    }
+                )
+            }
+
             val config = providers.activeProvider()
                 ?: return saveResult(
                     chatId,
@@ -88,13 +117,10 @@ class AgentRunner(
                 return saveResult(chatId, false, "Для подключения «${config.name}» нужен API-ключ. Добавь его в настройках провайдера.")
             }
 
-            val basePreferences = providers.agentPreferences()
             val preferences = basePreferences.copy(
                 enabledTools = basePreferences.enabledTools.filterNot { it == "web_search" } +
                     if (webSearchEnabled) listOf("web_search") else emptyList()
             )
-            val savedMessages = chatDao.getMessagesForInference(chatId)
-            val latestUserRequest = savedMessages.lastOrNull { it.role == "user" }?.content.orEmpty()
             val history = mutableListOf(
                 LlmMessage(
                     role = "system",

@@ -85,14 +85,24 @@ internal fun resolveLaunchableApp(
     return bestMatches.single()
 }
 
-internal fun hasExplicitAppLaunchIntent(message: String): Boolean {
-    val text = normalizeAppSearchText(message)
+internal fun parseExplicitAppLaunchQuery(message: String): String? {
+    val normalized = normalizeAppSearchText(message)
     if (Regex("""(?<![\p{L}\p{N}])(не|don t|do not|never)\s+(открывай|открыть|запускай|запускать|open|launch|start)(?![\p{L}\p{N}])""")
-            .containsMatchIn(text)
-    ) return false
-    return Regex("""(?<![\p{L}\p{N}])(открой|открыть|откройте|запусти|запустить|запустите|зайди в|перейди в|open|launch|start)(?![\p{L}\p{N}])""")
-        .containsMatchIn(text)
+            .containsMatchIn(normalized)
+    ) return null
+
+    val command = Regex(
+        """(?iu)^\s*(?:(?:эй\s+)?(?:aidroid|аидроид)\s*[,:\-]?\s*)?(?:(?:можешь|can you)[,\s]+)?(?:(?:пожалуйста|please)[,\s]+)?(?:откройте?|открыть|запустите?|запустить|зайди\s+в|перейди\s+в|open|launch|start)\s+(?:(?:мне|приложение|app|the app)\s+)*(.+?)\s*[.!?]*\s*$"""
+    )
+    return command.find(message)?.groupValues?.getOrNull(1)
+        ?.trim()
+        ?.trimEnd('.', '!', '?', ',')
+        ?.trim()
+        ?.takeIf { it.isNotBlank() && it.length <= 100 }
 }
+
+internal fun hasExplicitAppLaunchIntent(message: String): Boolean =
+    parseExplicitAppLaunchQuery(message) != null
 
 /**
  * Allowlisted Android controls.
