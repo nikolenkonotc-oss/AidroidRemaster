@@ -92,7 +92,7 @@ internal fun parseExplicitAppLaunchQuery(message: String): String? {
     ) return null
 
     val command = Regex(
-        """(?iu)^\s*(?:(?:эй\s+)?(?:aidroid|аидроид)\s*[,:\-]?\s*)?(?:(?:можешь|can you)[,\s]+)?(?:(?:пожалуйста|please)[,\s]+)?(?:откройте?|открыть|запустите?|запустить|зайди\s+в|перейди\s+в|open|launch|start)\s+(?:(?:мне|приложение|app|the app)\s+)*(.+?)\s*[.!?]*\s*$"""
+        """(?iu)^\s*(?:(?:эй\s+)?(?:aidroid|аидроид)\s*[,:\-]?\s*)?(?:(?:можешь|can you)[,\s]+)?(?:(?:пожалуйста|please)[,\s]+)?(?:открой|откройте|открыть|запусти|запустите|запустить|зайди\s+в|перейди\s+в|open|launch|start)\s+(?:(?:мне|приложение|app|the app)\s+)*(.+?)\s*[.!?]*\s*$"""
     )
     return command.find(message)?.groupValues?.getOrNull(1)
         ?.trim()

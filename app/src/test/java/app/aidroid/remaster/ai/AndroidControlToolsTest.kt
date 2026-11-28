@@ -115,7 +115,9 @@ class AndroidControlToolsTest {
     @Test
     fun localFastPathExtractsAnExplicitRussianAppLaunchCommand() {
         assertEquals("YouTube", parseExplicitAppLaunchQuery("Открой YouTube"))
+        assertEquals("YouTube", parseExplicitAppLaunchQuery("Запусти YouTube"))
         assertEquals("Telegram", parseExplicitAppLaunchQuery("Пожалуйста, открой приложение Telegram!"))
+        assertEquals("Telegram", parseExplicitAppLaunchQuery("Зайди в Telegram"))
         assertEquals("Chrome", parseExplicitAppLaunchQuery("Аидроид, можешь открыть мне Chrome?"))
     }
 
