@@ -47,6 +47,8 @@ class AgentRunner(
     private val toolExecutor = AgentToolExecutor(context.applicationContext, providers, attachmentStorage)
     private val documentExtractor = DocumentTextExtractor(context.applicationContext, attachmentStorage)
     private val chatLocks = ConcurrentHashMap<Long, Mutex>()
+    // The UI can display only one approval dialog at a time, even when separate chats run concurrently.
+    private val approvalLock = Mutex()
     private val actionReplies = ConcurrentHashMap<String, CompletableDeferred<Boolean>>()
     private val _pendingAction = MutableStateFlow<AgentExternalAction?>(null)
     val pendingAction: StateFlow<AgentExternalAction?> = _pendingAction.asStateFlow()
@@ -279,19 +281,20 @@ class AgentRunner(
         )
     }
 
-    private suspend fun awaitUserApproval(action: AgentExternalAction): Boolean {
-        val deferred = CompletableDeferred<Boolean>()
-        actionReplies[action.id] = deferred
-        _pendingAction.value = action
-        return try {
-            withTimeout(ACTION_APPROVAL_TIMEOUT_MS) { deferred.await() }
-        } catch (_: TimeoutCancellationException) {
-            false
-        } finally {
-            actionReplies.remove(action.id)
-            if (_pendingAction.value?.id == action.id) _pendingAction.value = null
+    private suspend fun awaitUserApproval(action: AgentExternalAction): Boolean =
+        approvalLock.withLock {
+            val deferred = CompletableDeferred<Boolean>()
+            actionReplies[action.id] = deferred
+            _pendingAction.value = action
+            try {
+                withTimeout(ACTION_APPROVAL_TIMEOUT_MS) { deferred.await() }
+            } catch (_: TimeoutCancellationException) {
+                false
+            } finally {
+                actionReplies.remove(action.id)
+                if (_pendingAction.value?.id == action.id) _pendingAction.value = null
+            }
         }
-    }
 
     private fun toolProgressLabel(toolName: String, arguments: JsonObject): String = when (toolName) {
         "web_search" -> "Ищу информацию в интернете…"
@@ -302,6 +305,8 @@ class AgentRunner(
         "edit_image" -> "Редактирую изображение…"
         "run_code" -> "Подготавливаю выполнение кода…"
         "android_device_status" -> "Проверяю состояние устройства…"
+        "android_list_apps" -> "Ищу установленные приложения…"
+        "android_open_app" -> "Готовлю запуск приложения…"
         "android_open_settings" -> "Открываю системные настройки…"
         "android_open_settings_panel" -> "Открываю системную панель…"
         "android_set_media_volume" -> "Изменяю уровень громкости…"
