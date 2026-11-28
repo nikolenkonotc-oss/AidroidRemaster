@@ -100,7 +100,7 @@ internal fun parseExplicitAppLaunchQuery(message: String): String? {
         ?.trim()
         ?.takeIf {
             it.isNotBlank() && it.length <= 100 &&
-                !Regex("""(?iu)\\s+(?:и|а потом|and|then)\\s+""").containsMatchIn(it)
+                !Regex("""(?iu)\s+(?:и|а потом|and|then)\s+""").containsMatchIn(it)
         }
 }
 
