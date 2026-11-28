@@ -328,26 +328,24 @@ object TermuxCommandTools {
         // Do not impose a version-number cutoff. Termux builds can expose
         // RUN_COMMAND independently of their versionName format; verify the
         // actual permission and service below, then report real bridge errors.
-        // Verify that the installed Termux build actually declares the custom
-        // permission before asking Android to grant it to Aidroid.
-        val permissionOwner = runCatching {
-            context.packageManager.getPermissionInfo(RUN_COMMAND_PERMISSION, 0).packageName
-        }.getOrNull()
-        if (permissionOwner != TERMUX_PACKAGE) {
-            throw IllegalStateException(
-                "Установленная сборка Termux не публикует разрешение RUN_COMMAND. Команда не запускалась; проверь, что установлен официальный Termux с поддержкой RUN_COMMAND."
-            )
-        }
-
-        val serviceAvailable = runCatching {
+        // Do not use getPermissionInfo() as a compatibility gate here. Android
+        // package visibility and vendor PackageManager implementations can hide
+        // a permission record even when the Termux service and permission work.
+        // The authoritative checks are the actual grant and service invocation.
+        val serviceInfo = runCatching {
             context.packageManager.getServiceInfo(
                 ComponentName(TERMUX_PACKAGE, TERMUX_SERVICE),
-                0
+                PackageManager.GET_META_DATA
             )
-        }.isSuccess
-        if (!serviceAvailable) {
+        }.getOrElse { error ->
             throw IllegalStateException(
-                "В установленной сборке Termux не найден RunCommandService. Версия приложения не ограничивается числом: нужна сборка Termux, в которой доступен мост RUN_COMMAND."
+                "Android не смог найти службу Termux RunCommandService. Проверь, что Termux установлен и включён. Подробности: ${error.message ?: error.javaClass.simpleName}",
+                error
+            )
+        }
+        if (!serviceInfo.exported) {
+            throw IllegalStateException(
+                "Служба Termux RunCommandService найдена, но не экспортируется для внешних приложений. Проверь установленную сборку Termux."
             )
         }
 
