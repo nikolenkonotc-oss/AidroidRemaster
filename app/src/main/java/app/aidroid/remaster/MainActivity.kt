@@ -28,6 +28,7 @@ import androidx.activity.compose.setContent
 import androidx.lifecycle.lifecycleScope
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.expandVertically
@@ -46,6 +47,7 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
@@ -91,7 +93,6 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -336,21 +337,6 @@ private fun AidroidApp(
 
     var selectedScreen by rememberSaveable { mutableStateOf(Screen.HOME) }
     var selectedChatId by rememberSaveable { mutableStateOf<Long?>(null) }
-    val screenTransitionBlur = remember { Animatable(0f) }
-    var hasNavigatedFromInitialScreen by remember { mutableStateOf(false) }
-
-    LaunchedEffect(selectedScreen) {
-        if (!hasNavigatedFromInitialScreen) {
-            hasNavigatedFromInitialScreen = true
-            return@LaunchedEffect
-        }
-        screenTransitionBlur.snapTo(6f)
-        screenTransitionBlur.animateTo(
-            targetValue = 0f,
-            animationSpec = tween(290, easing = FastOutSlowInEasing)
-        )
-    }
-
     BackHandler(enabled = accountPageOpen || selectedChatId != null || selectedScreen != Screen.HOME) {
         if (accountPageOpen) {
             accountPageOpen = false
@@ -430,26 +416,19 @@ private fun AidroidApp(
                 }
             ) { padding ->
                 Box(Modifier.fillMaxSize().padding(padding)) {
-                    AnimatedContent(
-                        modifier = Modifier.fillMaxSize().blur(screenTransitionBlur.value.dp),
-                        targetState = selectedScreen,
-                        transitionSpec = {
-                            (slideInHorizontally(
-                                initialOffsetX = { fullWidth -> fullWidth / 34 },
-                                animationSpec = tween(290, easing = FastOutSlowInEasing)
-                            ) + fadeIn(tween(230, delayMillis = 12, easing = FastOutSlowInEasing)) +
-                                scaleIn(initialScale = 0.985f, animationSpec = tween(290, easing = FastOutSlowInEasing)))
-                                .togetherWith(
-                                    slideOutHorizontally(
-                                        targetOffsetX = { fullWidth -> -fullWidth / 42 },
-                                        animationSpec = tween(220, easing = FastOutSlowInEasing)
-                                    ) + fadeOut(tween(170, easing = FastOutSlowInEasing)) +
-                                        scaleOut(targetScale = 0.992f, animationSpec = tween(220, easing = FastOutSlowInEasing))
-                                )
-                        },
-                        label = "main-screen"
-                    ) { screen ->
-                        when (screen) {
+                    key(selectedScreen) {
+                        AnimatedVisibility(
+                            visible = true,
+                            modifier = Modifier.fillMaxSize(),
+                            enter = fadeIn(tween(155, easing = FastOutSlowInEasing)) +
+                                slideInHorizontally(
+                                    initialOffsetX = { width -> width / 60 },
+                                    animationSpec = tween(155, easing = FastOutSlowInEasing)
+                                ),
+                            exit = ExitTransition.None,
+                            label = "main-screen"
+                        ) {
+                            when (selectedScreen) {
                             Screen.HOME -> HomeScreen(
                                 language = uiLanguage,
                                 providerManager = providerManager,
@@ -603,6 +582,7 @@ private fun AidroidApp(
                                         )
                                     }
                                 }
+                            }
                             }
                         }
                     }
@@ -828,39 +808,22 @@ private fun LiquidGlassPanel(
 ) {
     val accent = MaterialTheme.colorScheme.primary
     val shape = RoundedCornerShape(cornerRadius.dp)
-    val glassStyle = remember(highlighted, shape, accent, interactionSource != null) {
+    val glassStyle = remember(highlighted, shape, accent) {
         GlassStyle.regular.then {
             shape(shape)
-            tint(accent.copy(alpha = if (highlighted) 0.066f else 0.040f))
+            // Keep the glass translucent, but prevent strong white optical streaks
+            // that appeared at the top and bottom edges on dark backgrounds.
+            tint(accent.copy(alpha = if (highlighted) 0.052f else 0.032f))
             optics(
                 GlassOptics(
-                    refractionStrength = if (highlighted) 0.68f else 0.58f,
-                    refractionHeightFraction = 0.28f,
-                    refractionDisplacement = 11.dp
+                    refractionStrength = if (highlighted) 0.22f else 0.18f,
+                    refractionHeightFraction = 0.18f,
+                    refractionDisplacement = 3.dp
                 )
             )
-            specularIntensity(0.42f)
-            ambientResponse(0.62f)
-            edgeSoftness(11.dp)
-            if (interactionSource != null) {
-                // Touch feedback only: hover/focus lighting made the whole dock glow
-                // when a mouse or stylus moved over it.
-                pressed {
-                    animate(
-                        toSpec = spring(dampingRatio = 0.88f, stiffness = Spring.StiffnessMedium),
-                        fromSpec = spring(dampingRatio = 0.96f, stiffness = Spring.StiffnessMediumLow)
-                    ) {
-                        lightingIntensity(0.28f)
-                        refractionMultiplier(1.018f)
-                        whitePointDelta(0.012f)
-                        scale(0.995f)
-                    }
-                }
-                interactionLightRadiusFraction(0.62f)
-                interactionPositionAnimationSpec(
-                    spring(dampingRatio = 1f, stiffness = Spring.StiffnessMedium)
-                )
-            }
+            specularIntensity(0.12f)
+            ambientResponse(0.26f)
+            edgeSoftness(15.dp)
         }
     }
 
@@ -897,8 +860,7 @@ private fun AidroidTopBar(
             modifier = Modifier.fillMaxWidth(),
             cornerRadius = 30,
             highlighted = isHome,
-            shadowElevation = 8.dp,
-            interactionSource = languageInteraction
+            shadowElevation = 5.dp
         ) {
             Row(
                 Modifier.fillMaxWidth().height(62.dp)
@@ -910,11 +872,11 @@ private fun AidroidTopBar(
                     targetState = selectedScreen,
                     modifier = Modifier.weight(1f).height(50.dp),
                     transitionSpec = {
-                        (fadeIn(tween(190, delayMillis = 20, easing = FastOutSlowInEasing)) +
-                            slideInVertically(initialOffsetY = { it / 3 }, animationSpec = tween(300, easing = FastOutSlowInEasing)))
+                        (fadeIn(tween(140, delayMillis = 8, easing = FastOutSlowInEasing)) +
+                            slideInVertically(initialOffsetY = { it / 4 }, animationSpec = tween(165, easing = FastOutSlowInEasing)))
                             .togetherWith(
-                                fadeOut(tween(115, easing = FastOutSlowInEasing)) +
-                                    slideOutVertically(targetOffsetY = { -it / 5 }, animationSpec = tween(165, easing = FastOutSlowInEasing))
+                                fadeOut(tween(90, easing = FastOutSlowInEasing)) +
+                                    slideOutVertically(targetOffsetY = { -it / 6 }, animationSpec = tween(115, easing = FastOutSlowInEasing))
                             ).using(SizeTransform(clip = false))
                     },
                     label = "floating-toolbar-heading"
@@ -1229,11 +1191,14 @@ private fun AidroidBottomBar(
     val haptic = LocalHapticFeedback.current
     val currentOnSelect by rememberUpdatedState(onSelect)
     val currentSelectedIndex by rememberUpdatedState(selectedIndex)
-    val indicatorPosition = remember { Animatable(0f) }
     var thumbPressed by remember { mutableStateOf(false) }
     var dragging by remember { mutableStateOf(false) }
-    var dragLeftPx by remember { mutableStateOf(0f) }
-    var lastDragIndex by remember { mutableStateOf(selectedIndex) }
+    var dragLeftPx by remember { mutableFloatStateOf(0f) }
+    var previewSelectedIndex by remember { mutableIntStateOf(selectedIndex) }
+
+    LaunchedEffect(selectedIndex) {
+        previewSelectedIndex = selectedIndex
+    }
 
     Box(
         Modifier.fillMaxWidth()
@@ -1244,7 +1209,7 @@ private fun AidroidBottomBar(
             hazeState = hazeState,
             modifier = Modifier.fillMaxWidth(),
             cornerRadius = 29,
-            shadowElevation = 8.dp
+            shadowElevation = 5.dp
         ) {
             BoxWithConstraints(
                 Modifier.fillMaxWidth()
@@ -1258,18 +1223,19 @@ private fun AidroidBottomBar(
                 val thumbWidthPx = with(density) { (tabWidth - 6.dp).toPx() }
                 val thumbHeightPx = with(density) { 58.dp.toPx() }
                 val thumbTopPx = with(density) { ((66.dp - 58.dp) / 2f).toPx() }
-
-                LaunchedEffect(selectedIndex, tabWidthPx, dragging) {
-                    if (!dragging && tabWidthPx > 0f) {
-                        indicatorPosition.animateTo(
-                            targetValue = tabWidthPx * selectedIndex,
-                            animationSpec = spring(
-                                dampingRatio = 0.72f,
-                                stiffness = 430f
-                            )
-                        )
-                    }
-                }
+                val edgeInsetPx = with(density) { 3.dp.toPx() }
+                val maxThumbLeftPx = edgeInsetPx + tabWidthPx * screens.lastIndex
+                val selectedThumbLeftPx = edgeInsetPx + tabWidthPx * selectedIndex
+                val thumbTargetPx = if (thumbPressed) dragLeftPx else selectedThumbLeftPx
+                val indicatorLeftPx by animateFloatAsState(
+                    targetValue = thumbTargetPx,
+                    animationSpec = if (thumbPressed) snap() else spring(
+                        dampingRatio = 0.88f,
+                        stiffness = 650f
+                    ),
+                    label = "bottom-tab-velocity-continuous-position"
+                )
+                val latestIndicatorLeftPx by rememberUpdatedState(indicatorLeftPx)
 
                 val indicatorScaleX by animateFloatAsState(
                     targetValue = when {
@@ -1277,28 +1243,27 @@ private fun AidroidBottomBar(
                         thumbPressed -> 1.025f
                         else -> 1f
                     },
-                    animationSpec = spring(dampingRatio = 0.56f, stiffness = 520f),
+                    animationSpec = spring(dampingRatio = 0.72f, stiffness = 620f),
                     label = "nav-thumb-stretch-x"
                 )
                 val indicatorScaleY by animateFloatAsState(
                     targetValue = when {
-                        dragging -> 1.075f
-                        thumbPressed -> 1.045f
+                        dragging -> 1.045f
+                        thumbPressed -> 1.025f
                         else -> 1f
                     },
-                    animationSpec = spring(dampingRatio = 0.52f, stiffness = 500f),
+                    animationSpec = spring(dampingRatio = 0.76f, stiffness = 620f),
                     label = "nav-thumb-stretch-y"
                 )
-                val indicatorLeftPx = if (dragging) dragLeftPx else indicatorPosition.value
 
                 Box(
                     Modifier.fillMaxSize()
-                        .pointerInput(tabWidthPx, availableWidthPx, thumbWidthPx) {
+                        .pointerInput(tabWidthPx, availableWidthPx, thumbWidthPx, edgeInsetPx) {
                             awaitEachGesture {
                                 val down = awaitFirstDown(requireUnconsumed = false)
-                                val startLeft = indicatorPosition.value.coerceIn(
-                                    0f,
-                                    (availableWidthPx - thumbWidthPx).coerceAtLeast(0f)
+                                val startLeft = latestIndicatorLeftPx.coerceIn(
+                                    edgeInsetPx,
+                                    maxThumbLeftPx
                                 )
                                 val grabbedThumb =
                                     down.position.x >= startLeft &&
@@ -1308,16 +1273,18 @@ private fun AidroidBottomBar(
 
                                 if (grabbedThumb) {
                                     thumbPressed = true
+                                    dragLeftPx = startLeft
                                     var startedDragging = false
                                     var previousX = down.position.x
+                                    var previewIndex = currentSelectedIndex
 
-                                    fun updateSelectedTabFromDrag() {
-                                        val nextIndex = ((dragLeftPx + thumbWidthPx / 2f) / tabWidthPx)
-                                            .toInt()
-                                            .coerceIn(0, screens.lastIndex)
-                                        if (nextIndex != lastDragIndex) {
-                                            lastDragIndex = nextIndex
-                                            currentOnSelect(screens[nextIndex])
+                                    fun updatePreviewFromPosition() {
+                                        val candidate = (
+                                            (dragLeftPx - edgeInsetPx + thumbWidthPx / 2f) / tabWidthPx
+                                        ).roundToInt().coerceIn(0, screens.lastIndex)
+                                        if (candidate != previewIndex) {
+                                            previewIndex = candidate
+                                            previewSelectedIndex = candidate
                                             haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
                                         }
                                     }
@@ -1336,31 +1303,35 @@ private fun AidroidBottomBar(
                                             ) {
                                                 startedDragging = true
                                                 dragging = true
-                                                dragLeftPx = (startLeft + totalX -
-                                                    if (totalX > 0f) viewConfiguration.touchSlop
-                                                    else -viewConfiguration.touchSlop
-                                                ).coerceIn(
-                                                    0f,
-                                                    (availableWidthPx - thumbWidthPx).coerceAtLeast(0f)
-                                                )
-                                                lastDragIndex = currentSelectedIndex
-                                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                updateSelectedTabFromDrag()
+                                                dragLeftPx = (
+                                                    startLeft + totalX -
+                                                        if (totalX > 0f) viewConfiguration.touchSlop
+                                                        else -viewConfiguration.touchSlop
+                                                ).coerceIn(edgeInsetPx, maxThumbLeftPx)
+                                                haptic.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate)
+                                                updatePreviewFromPosition()
                                                 change.consume()
                                             } else if (startedDragging) {
-                                                dragLeftPx = (dragLeftPx + change.position.x - previousX)
-                                                    .coerceIn(
-                                                        0f,
-                                                        (availableWidthPx - thumbWidthPx).coerceAtLeast(0f)
-                                                    )
-                                                updateSelectedTabFromDrag()
+                                                dragLeftPx = (
+                                                    dragLeftPx + change.position.x - previousX
+                                                ).coerceIn(edgeInsetPx, maxThumbLeftPx)
+                                                updatePreviewFromPosition()
                                                 change.consume()
                                             }
                                             previousX = change.position.x
                                         }
+
+                                        // Commit once on release. The content tree does not churn
+                                        // while the finger crosses several tab slots.
+                                        if (startedDragging && previewIndex != currentSelectedIndex) {
+                                            currentOnSelect(screens[previewIndex])
+                                        }
                                     } finally {
+                                        if (!startedDragging) {
+                                            previewSelectedIndex = currentSelectedIndex
+                                        }
+                                        dragging = false
                                         thumbPressed = false
-                                        if (startedDragging) dragging = false
                                     }
                                 }
                             }
@@ -1374,40 +1345,41 @@ private fun AidroidBottomBar(
                             .graphicsLayer {
                                 scaleX = indicatorScaleX
                                 scaleY = indicatorScaleY
-                                translationY = if (thumbPressed) -2.dp.toPx() else 0f
+                                translationY = if (thumbPressed) -1.5.dp.toPx() else 0f
                             }
                             .clip(RoundedCornerShape(20.dp))
                             .background(
                                 Brush.linearGradient(
                                     listOf(
-                                        MaterialTheme.colorScheme.primary.copy(alpha = 0.15f),
-                                        MaterialTheme.colorScheme.secondary.copy(alpha = 0.075f),
-                                        Color.White.copy(alpha = 0.018f)
+                                        MaterialTheme.colorScheme.primary.copy(alpha = 0.125f),
+                                        MaterialTheme.colorScheme.secondary.copy(alpha = 0.065f),
+                                        Color.White.copy(alpha = 0.012f)
                                     )
                                 )
                             )
                             .border(
-                                0.8.dp,
-                                MaterialTheme.colorScheme.primary.copy(alpha = 0.13f),
+                                0.65.dp,
+                                MaterialTheme.colorScheme.primary.copy(alpha = 0.09f),
                                 RoundedCornerShape(20.dp)
                             )
                     )
+
                     Row(
                         Modifier.fillMaxSize(),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         screens.forEachIndexed { index, screen ->
-                            val selected = selectedScreen == screen
+                            val selected = previewSelectedIndex == index
                             val iconTint by animateColorAsState(
                                 targetValue = if (selected) MaterialTheme.colorScheme.primary
                                 else MaterialTheme.colorScheme.onSurfaceVariant,
-                                animationSpec = tween(190, easing = FastOutSlowInEasing),
+                                animationSpec = tween(125, easing = FastOutSlowInEasing),
                                 label = "nav-icon-tint"
                             )
                             val labelTint by animateColorAsState(
                                 targetValue = if (selected) MaterialTheme.colorScheme.primary
                                 else MaterialTheme.colorScheme.onSurfaceVariant,
-                                animationSpec = tween(210, easing = FastOutSlowInEasing),
+                                animationSpec = tween(135, easing = FastOutSlowInEasing),
                                 label = "nav-label-tint"
                             )
 
@@ -1417,6 +1389,7 @@ private fun AidroidBottomBar(
                                     .clip(RoundedCornerShape(19.dp))
                                     .clickable(interactionSource = null, indication = null) {
                                         if (selectedScreen != screen) {
+                                            previewSelectedIndex = index
                                             haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
                                             onSelect(screen)
                                         }
