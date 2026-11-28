@@ -415,7 +415,14 @@ private fun AidroidApp(
                     )
                 }
             ) { padding ->
-                Box(Modifier.fillMaxSize().padding(padding)) {
+                Box(
+                    Modifier.fillMaxSize()
+                        .padding(padding)
+                        // Register live page content as a backdrop source. The
+                        // floating glass dock can now blur cards and text while
+                        // the page scrolls, instead of only tinting Aurora.
+                        .hazeSource(hazeState)
+                ) {
                     key(selectedScreen) {
                         AnimatedVisibility(
                             visible = true,
@@ -814,21 +821,14 @@ private fun LiquidGlassPanel(
     } else {
         Color(0xFF738097).copy(alpha = 0.28f)
     }
-    val surfaceBrush = Brush.linearGradient(
-        listOf(
-            Color.White.copy(alpha = if (dark) 0.035f else 0.18f),
-            Color(0xFF20283B).copy(alpha = if (dark) 0.105f else 0.045f),
-            Color.White.copy(alpha = if (dark) 0.018f else 0.10f)
-        )
-    )
     val glassStyle = remember(highlighted, shape, dark) {
         GlassStyle.regular.then {
             shape(shape)
             // Sample the actual composables behind the navigation, including
             // scrolling content. Keep the glass clear and translucent.
             tint(
-                if (dark) Color(0xFFB9C3D8).copy(alpha = if (highlighted) 0.052f else 0.034f)
-                else Color.White.copy(alpha = 0.12f)
+                if (dark) Color(0xFFB9C3D8).copy(alpha = if (highlighted) 0.035f else 0.022f)
+                else Color.White.copy(alpha = 0.075f)
             )
             optics(
                 GlassOptics(
@@ -846,8 +846,6 @@ private fun LiquidGlassPanel(
     Box(
         modifier = modifier
             .shadow(shadowElevation, shape, clip = false)
-            .clip(shape)
-            .background(surfaceBrush)
             .hazeGlass(
                 input = HazeInput.Backdrop(hazeState),
                 style = glassStyle,
