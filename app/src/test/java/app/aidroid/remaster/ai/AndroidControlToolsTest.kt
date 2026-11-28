@@ -107,7 +107,7 @@ class AndroidControlToolsTest {
                     LaunchableApp("Google", "com.example.google"),
                     LaunchableApp("Google Drive", "com.example.drive")
                 ),
-                "Google"
+                "Goog"
             )
         }
     }

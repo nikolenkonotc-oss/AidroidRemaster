@@ -87,10 +87,10 @@ internal fun resolveLaunchableApp(
 
 internal fun hasExplicitAppLaunchIntent(message: String): Boolean {
     val text = normalizeAppSearchText(message)
-    if (Regex("""\\b(не|don t|do not|never)\\s+(открывай|открыть|запускай|запускать|open|launch|start)\\b""")
+    if (Regex("""\b(не|don t|do not|never)\s+(открывай|открыть|запускай|запускать|open|launch|start)\b""")
             .containsMatchIn(text)
     ) return false
-    return Regex("""\\b(открой|открыть|откройте|запусти|запустить|запустите|зайди в|перейди в|open|launch|start)\\b""")
+    return Regex("""\b(открой|открыть|откройте|запусти|запустить|запустите|зайди в|перейди в|open|launch|start)\b""")
         .containsMatchIn(text)
 }
 
