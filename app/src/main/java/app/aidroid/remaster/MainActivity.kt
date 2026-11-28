@@ -807,29 +807,47 @@ private fun LiquidGlassPanel(
     content: @Composable BoxScope.() -> Unit
 ) {
     val accent = MaterialTheme.colorScheme.primary
+    val dark = MaterialTheme.colorScheme.background.red < 0.2f
     val shape = RoundedCornerShape(cornerRadius.dp)
-    val glassStyle = remember(highlighted, shape, accent) {
+    val edgeColor = if (dark) {
+        Color.White.copy(alpha = 0.22f)
+    } else {
+        Color(0xFF738097).copy(alpha = 0.28f)
+    }
+    val surfaceBrush = Brush.linearGradient(
+        listOf(
+            Color.White.copy(alpha = if (dark) 0.075f else 0.36f),
+            Color(0xFF20283B).copy(alpha = if (dark) 0.24f else 0.10f),
+            Color.White.copy(alpha = if (dark) 0.035f else 0.22f)
+        )
+    )
+    val glassStyle = remember(highlighted, shape, dark) {
         GlassStyle.regular.then {
             shape(shape)
-            // Keep the glass translucent, but prevent strong white optical streaks
-            // that appeared at the top and bottom edges on dark backgrounds.
-            tint(accent.copy(alpha = if (highlighted) 0.052f else 0.032f))
+            // Navigation glass: keep the sampled background blur, but remove
+            // point-like specular and refraction highlights at the centre edges.
+            tint(
+                if (dark) Color(0xFFB9C3D8).copy(alpha = if (highlighted) 0.105f else 0.075f)
+                else Color.White.copy(alpha = 0.24f)
+            )
             optics(
                 GlassOptics(
-                    refractionStrength = if (highlighted) 0.22f else 0.18f,
-                    refractionHeightFraction = 0.18f,
-                    refractionDisplacement = 3.dp
+                    refractionStrength = 0f,
+                    refractionHeightFraction = 0f,
+                    refractionDisplacement = 0.dp
                 )
             )
-            specularIntensity(0.12f)
-            ambientResponse(0.26f)
-            edgeSoftness(15.dp)
+            specularIntensity(0f)
+            ambientResponse(0.12f)
+            edgeSoftness(18.dp)
         }
     }
 
     Box(
         modifier = modifier
             .shadow(shadowElevation, shape, clip = false)
+            .clip(shape)
+            .background(surfaceBrush)
             .hazeGlass(
                 input = HazeInput.Sources(hazeState),
                 style = glassStyle,
@@ -838,6 +856,7 @@ private fun LiquidGlassPanel(
                 interactionTransformPivot = GlassTransformPivot.Pointer,
                 interactionReducedMotionPolicy = GlassReducedMotionPolicy.System
             )
+            .border(1.dp, edgeColor, shape)
     ) {
         content()
     }
@@ -860,7 +879,7 @@ private fun AidroidTopBar(
             modifier = Modifier.fillMaxWidth(),
             cornerRadius = 30,
             highlighted = isHome,
-            shadowElevation = 5.dp
+            shadowElevation = 7.dp
         ) {
             Row(
                 Modifier.fillMaxWidth().height(62.dp)
@@ -930,7 +949,8 @@ private fun AidroidTopBar(
                 Box {
                     Row(
                         Modifier.clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.075f))
+                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.105f))
+                            .border(0.7.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.13f), CircleShape)
                             .clickable(interactionSource = languageInteraction, indication = null) { languageMenuExpanded = true }
                             .padding(horizontal = 13.dp, vertical = 9.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -1209,7 +1229,7 @@ private fun AidroidBottomBar(
             hazeState = hazeState,
             modifier = Modifier.fillMaxWidth(),
             cornerRadius = 29,
-            shadowElevation = 5.dp
+            shadowElevation = 8.dp
         ) {
             BoxWithConstraints(
                 Modifier.fillMaxWidth()
@@ -1351,15 +1371,15 @@ private fun AidroidBottomBar(
                             .background(
                                 Brush.linearGradient(
                                     listOf(
-                                        MaterialTheme.colorScheme.primary.copy(alpha = 0.125f),
-                                        MaterialTheme.colorScheme.secondary.copy(alpha = 0.065f),
-                                        Color.White.copy(alpha = 0.012f)
+                                        MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
+                                        MaterialTheme.colorScheme.secondary.copy(alpha = 0.085f),
+                                        Color.White.copy(alpha = 0.025f)
                                     )
                                 )
                             )
                             .border(
-                                0.65.dp,
-                                MaterialTheme.colorScheme.primary.copy(alpha = 0.09f),
+                                0.8.dp,
+                                MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
                                 RoundedCornerShape(20.dp)
                             )
                     )
