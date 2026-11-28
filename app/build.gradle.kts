@@ -8,7 +8,7 @@ plugins {
 
 android {
     namespace = "app.aidroid.remaster"
-    compileSdk = 36
+    compileSdk = 37
 
     defaultConfig {
         applicationId = "app.aidroid.remaster"
