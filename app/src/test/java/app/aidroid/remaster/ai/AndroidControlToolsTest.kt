@@ -2,6 +2,8 @@ package app.aidroid.remaster.ai
 
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -31,9 +33,21 @@ class AndroidControlToolsTest {
         val tools = AndroidControlTools.definitions(setOf("android_app_launcher"))
 
         assertEquals(
-            listOf("android_list_apps", "android_open_app", "android_open_app_settings"),
+            listOf("android_open_app", "android_list_apps"),
             tools.map { it.name }
         )
+        val launchSchema = tools.first().parameters
+        assertEquals(
+            "app",
+            launchSchema["required"]!!.jsonArray.first().jsonPrimitive.content
+        )
+    }
+
+    @Test
+    fun appLauncherDoesNotOfferSettingsAsAnAlternativeLaunchTool() {
+        val tools = AndroidControlTools.definitions(setOf("android_app_launcher"))
+
+        assertFalse(tools.any { it.name == "android_open_app_settings" })
     }
 
     @Test
@@ -60,31 +74,51 @@ class AndroidControlToolsTest {
     }
 
     @Test
-    fun appLaunchCanOnlyUseTheAndroidAutonomyAllowlist() {
-        val action = AgentExternalAction(
-            id = "test",
-            chatId = 7L,
-            type = AgentActionType.ANDROID_CONTROL,
-            title = "Open app",
-            subject = "launch_app",
-            body = "com.example.app"
+    fun resolvesExactAppNameWithoutNeedingAnIntermediateListCall() {
+        val apps = listOf(
+            LaunchableApp("YouTube", "com.google.android.youtube"),
+            LaunchableApp("YouTube Music", "com.google.android.apps.youtube.music"),
+            LaunchableApp("Chrome", "com.android.chrome")
         )
 
-        assertTrue(AndroidControlTools.isEligibleForAutonomousExecution(action))
+        assertEquals(
+            "com.google.android.youtube",
+            resolveLaunchableApp(apps, "YouTube").packageName
+        )
     }
 
     @Test
-    fun appSettingsShortcutIsIncludedInTheLowRiskAndroidAutonomyAllowlist() {
-        val action = AgentExternalAction(
-            id = "test",
-            chatId = 7L,
-            type = AgentActionType.ANDROID_CONTROL,
-            title = "Open app settings",
-            subject = "open_app_settings",
-            body = "com.example.app"
-        )
+    fun resolvesExactPackageName() {
+        val app = LaunchableApp("YouTube", "com.google.android.youtube")
+        assertEquals(app, resolveLaunchableApp(listOf(app), "com.google.android.youtube"))
+    }
 
-        assertTrue(AndroidControlTools.isEligibleForAutonomousExecution(action))
+    @Test
+    fun resolvesCommonRussianAppAliases() {
+        val app = LaunchableApp("YouTube", "com.google.android.youtube")
+        assertEquals(app, resolveLaunchableApp(listOf(app), "ютуб"))
+    }
+
+    @Test
+    fun ambiguousAppNameIsRejectedInsteadOfLaunchingTheWrongApp() {
+        assertThrows(IllegalArgumentException::class.java) {
+            resolveLaunchableApp(
+                listOf(
+                    LaunchableApp("Google", "com.example.google"),
+                    LaunchableApp("Google Drive", "com.example.drive")
+                ),
+                "Google"
+            )
+        }
+    }
+
+    @Test
+    fun appLaunchRequiresAnExplicitUserRequest() {
+        assertTrue(hasExplicitAppLaunchIntent("Открой YouTube"))
+        assertTrue(hasExplicitAppLaunchIntent("Пожалуйста, запусти Chrome"))
+        assertTrue(hasExplicitAppLaunchIntent("Open Telegram"))
+        assertFalse(hasExplicitAppLaunchIntent("Расскажи, что такое YouTube"))
+        assertFalse(hasExplicitAppLaunchIntent("Не открывай YouTube"))
     }
 
     @Test

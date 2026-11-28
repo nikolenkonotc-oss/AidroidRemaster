@@ -81,10 +81,13 @@ class AgentToolExecutor(
         return when (name) {
             "calculator", "current_datetime" -> AgentToolResult(BuiltInTools.execute(name, arguments))
             "android_device_status" -> AgentToolResult(AndroidControlTools.readDeviceStatus(appContext))
+            "android_open_app" -> withContext(Dispatchers.IO) {
+                AndroidControlTools.openLaunchableApp(appContext, arguments)
+            }
             "android_list_apps" -> AgentToolResult(AndroidControlTools.listLaunchableApps(appContext, arguments))
-            "android_open_app", "android_open_app_settings", "android_open_settings", "android_open_settings_panel",
+            "android_open_settings", "android_open_settings_panel",
             "android_set_media_volume", "android_set_display_parameter" ->
-                AndroidControlTools.prepare(name, arguments, chatId, appContext)
+                AndroidControlTools.prepare(name, arguments, chatId)
             "android_file_list", "android_file_read" ->
                 withContext(Dispatchers.IO) { AndroidFileTools.executeRead(appContext, providers.agentPreferences().androidFileRoots, name, arguments) }
             "android_file_create_folder", "android_file_copy", "android_file_move", "android_file_delete" ->
