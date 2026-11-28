@@ -724,7 +724,7 @@ internal fun GlassPanel(
     val targetShadow = shadowElevation ?: if (dark) 8.dp else 4.dp
     val animatedShadow by animateDpAsState(
         targetValue = targetShadow,
-        animationSpec = spring(dampingRatio = 0.96f, stiffness = Spring.Stiffness.MediumLow),
+        animationSpec = spring(dampingRatio = 0.96f, stiffness = Spring.StiffnessMediumLow),
         label = "content-panel-shadow"
     )
     val panelShadow = if (animateShadow) animatedShadow else targetShadow
@@ -792,8 +792,8 @@ private fun LiquidGlassPanel(
                 }
                 pressed {
                     animate(
-                        toSpec = spring(dampingRatio = 0.94f, stiffness = Spring.Stiffness.Medium),
-                        fromSpec = spring(dampingRatio = 0.96f, stiffness = Spring.Stiffness.MediumLow)
+                        toSpec = spring(dampingRatio = 0.94f, stiffness = Spring.StiffnessMedium),
+                        fromSpec = spring(dampingRatio = 0.96f, stiffness = Spring.StiffnessMediumLow)
                     ) {
                         lightingIntensity(0.76f)
                         refractionMultiplier(1.045f)
@@ -803,7 +803,7 @@ private fun LiquidGlassPanel(
                 }
                 interactionLightRadiusFraction(0.78f)
                 interactionPositionAnimationSpec(
-                    spring(dampingRatio = 1f, stiffness = Spring.Stiffness.Medium)
+                    spring(dampingRatio = 1f, stiffness = Spring.StiffnessMedium)
                 )
             }
         }
@@ -1236,7 +1236,7 @@ private fun AidroidBottomBar(
                     targetValue = tabWidth * selectedIndex + 3.dp,
                     animationSpec = spring(
                         dampingRatio = 0.94f,
-                        stiffness = Spring.Stiffness.MediumLow
+                        stiffness = Spring.StiffnessMediumLow
                     ),
                     label = "bottom-tab-glass-indicator"
                 )
@@ -1628,7 +1628,7 @@ private fun ChatListScreen(
                 targetValue = if (archived) segmentWidth else 0.dp,
                 animationSpec = spring(
                     dampingRatio = 0.94f,
-                    stiffness = Spring.Stiffness.MediumLow
+                    stiffness = Spring.StiffnessMediumLow
                 ),
                 label = "chat-filter-glass-indicator"
             )
