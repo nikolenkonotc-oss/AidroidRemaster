@@ -167,6 +167,7 @@ import kotlinx.coroutines.launch
 import dev.chrisbanes.haze.HazeInput
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.glass.GlassStyle
+import dev.chrisbanes.haze.glass.GlassOptics
 import dev.chrisbanes.haze.glass.GlassReducedMotionPolicy
 import dev.chrisbanes.haze.glass.GlassTransformPivot
 import dev.chrisbanes.haze.glass.GlassTransformTarget
@@ -832,9 +833,11 @@ private fun LiquidGlassPanel(
             shape(shape)
             tint(accent.copy(alpha = if (highlighted) 0.066f else 0.040f))
             optics(
-                refractionStrength = if (highlighted) 0.68f else 0.58f,
-                refractionHeightFraction = 0.28f,
-                depth = 0.38f
+                GlassOptics(
+                    refractionStrength = if (highlighted) 0.68f else 0.58f,
+                    refractionHeightFraction = 0.28f,
+                    refractionDisplacement = 11.dp
+                )
             )
             specularIntensity(0.42f)
             ambientResponse(0.62f)
