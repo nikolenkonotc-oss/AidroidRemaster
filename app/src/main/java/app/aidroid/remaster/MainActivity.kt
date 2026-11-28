@@ -67,7 +67,6 @@ import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
@@ -120,6 +119,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.IntOffset
 import kotlin.math.roundToInt
+import kotlin.math.abs
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.LocalDensity
@@ -1227,6 +1227,7 @@ private fun AidroidBottomBar(
     val currentOnSelect by rememberUpdatedState(onSelect)
     val currentSelectedIndex by rememberUpdatedState(selectedIndex)
     val indicatorPosition = remember { Animatable(0f) }
+    var thumbPressed by remember { mutableStateOf(false) }
     var dragging by remember { mutableStateOf(false) }
     var dragLeftPx by remember { mutableStateOf(0f) }
     var lastDragIndex by remember { mutableStateOf(selectedIndex) }
@@ -1251,6 +1252,9 @@ private fun AidroidBottomBar(
                 val density = LocalDensity.current
                 val tabWidthPx = with(density) { tabWidth.toPx() }
                 val availableWidthPx = with(density) { maxWidth.toPx() }
+                val thumbWidthPx = with(density) { (tabWidth - 6.dp).toPx() }
+                val thumbHeightPx = with(density) { 58.dp.toPx() }
+                val thumbTopPx = with(density) { ((66.dp - 58.dp) / 2f).toPx() }
 
                 LaunchedEffect(selectedIndex, tabWidthPx, dragging) {
                     if (!dragging && tabWidthPx > 0f) {
@@ -1265,127 +1269,183 @@ private fun AidroidBottomBar(
                 }
 
                 val indicatorScaleX by animateFloatAsState(
-                    targetValue = if (dragging) 1.055f else 1f,
-                    animationSpec = spring(dampingRatio = 0.58f, stiffness = 520f),
+                    targetValue = when {
+                        dragging -> 1.055f
+                        thumbPressed -> 1.025f
+                        else -> 1f
+                    },
+                    animationSpec = spring(dampingRatio = 0.56f, stiffness = 520f),
                     label = "nav-thumb-stretch-x"
                 )
                 val indicatorScaleY by animateFloatAsState(
-                    targetValue = if (dragging) 1.075f else 1f,
-                    animationSpec = spring(dampingRatio = 0.54f, stiffness = 500f),
+                    targetValue = when {
+                        dragging -> 1.075f
+                        thumbPressed -> 1.045f
+                        else -> 1f
+                    },
+                    animationSpec = spring(dampingRatio = 0.52f, stiffness = 500f),
                     label = "nav-thumb-stretch-y"
                 )
                 val indicatorLeftPx = if (dragging) dragLeftPx else indicatorPosition.value
 
-                Row(
-                    Modifier.fillMaxSize(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    screens.forEachIndexed { index, screen ->
-                        val selected = selectedScreen == screen
-                        val iconTint by animateColorAsState(
-                            targetValue = if (selected) MaterialTheme.colorScheme.primary
-                            else MaterialTheme.colorScheme.onSurfaceVariant,
-                            animationSpec = tween(190, easing = FastOutSlowInEasing),
-                            label = "nav-icon-tint"
-                        )
-                        val labelTint by animateColorAsState(
-                            targetValue = if (selected) MaterialTheme.colorScheme.primary
-                            else MaterialTheme.colorScheme.onSurfaceVariant,
-                            animationSpec = tween(210, easing = FastOutSlowInEasing),
-                            label = "nav-label-tint"
-                        )
+                Box(
+                    Modifier.fillMaxSize()
+                        .pointerInput(tabWidthPx, availableWidthPx, thumbWidthPx) {
+                            awaitEachGesture {
+                                val down = awaitFirstDown(requireUnconsumed = false)
+                                val startLeft = indicatorPosition.value.coerceIn(
+                                    0f,
+                                    (availableWidthPx - thumbWidthPx).coerceAtLeast(0f)
+                                )
+                                val grabbedThumb =
+                                    down.position.x >= startLeft &&
+                                    down.position.x <= startLeft + thumbWidthPx &&
+                                    down.position.y >= thumbTopPx &&
+                                    down.position.y <= thumbTopPx + thumbHeightPx
 
-                        Column(
-                            Modifier.weight(1f)
-                                .fillMaxHeight()
-                                .clip(RoundedCornerShape(19.dp))
-                                .clickable(interactionSource = null, indication = null) {
-                                    if (selectedScreen != screen) {
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        onSelect(screen)
+                                if (grabbedThumb) {
+                                    thumbPressed = true
+                                    var startedDragging = false
+                                    var previousX = down.position.x
+
+                                    fun updateSelectedTabFromDrag() {
+                                        val nextIndex = ((dragLeftPx + thumbWidthPx / 2f) / tabWidthPx)
+                                            .toInt()
+                                            .coerceIn(0, screens.lastIndex)
+                                        if (nextIndex != lastDragIndex) {
+                                            lastDragIndex = nextIndex
+                                            currentOnSelect(screens[nextIndex])
+                                            haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                                        }
+                                    }
+
+                                    try {
+                                        awaitPointerEventScope {
+                                            while (true) {
+                                                val event = awaitPointerEvent()
+                                                val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                                if (!change.pressed) break
+
+                                                val totalX = change.position.x - down.position.x
+                                                val totalY = change.position.y - down.position.y
+                                                if (!startedDragging &&
+                                                    abs(totalX) > viewConfiguration.touchSlop &&
+                                                    abs(totalX) > abs(totalY)
+                                                ) {
+                                                    startedDragging = true
+                                                    dragging = true
+                                                    dragLeftPx = (startLeft + totalX -
+                                                        if (totalX > 0f) viewConfiguration.touchSlop
+                                                        else -viewConfiguration.touchSlop
+                                                    ).coerceIn(
+                                                        0f,
+                                                        (availableWidthPx - thumbWidthPx).coerceAtLeast(0f)
+                                                    )
+                                                    lastDragIndex = currentSelectedIndex
+                                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                    updateSelectedTabFromDrag()
+                                                    change.consume()
+                                                } else if (startedDragging) {
+                                                    dragLeftPx = (dragLeftPx + change.position.x - previousX)
+                                                        .coerceIn(
+                                                            0f,
+                                                            (availableWidthPx - thumbWidthPx).coerceAtLeast(0f)
+                                                        )
+                                                    updateSelectedTabFromDrag()
+                                                    change.consume()
+                                                }
+                                                previousX = change.position.x
+                                            }
+                                        }
+                                    } finally {
+                                        thumbPressed = false
+                                        if (startedDragging) dragging = false
                                     }
                                 }
-                                .padding(horizontal = 1.dp, vertical = 6.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically)
-                        ) {
-                            Icon(
-                                icons[index],
-                                contentDescription = screen.localizedLabel(language),
-                                tint = iconTint,
-                                modifier = Modifier.size(21.dp)
+                            }
+                        }
+                ) {
+                    Row(
+                        Modifier.fillMaxSize(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        screens.forEachIndexed { index, screen ->
+                            val selected = selectedScreen == screen
+                            val iconTint by animateColorAsState(
+                                targetValue = if (selected) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.onSurfaceVariant,
+                                animationSpec = tween(190, easing = FastOutSlowInEasing),
+                                label = "nav-icon-tint"
                             )
-                            Text(
-                                screen.localizedLabel(language),
-                                color = labelTint,
-                                fontSize = 9.5.sp,
-                                letterSpacing = (-0.15).sp,
-                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                                maxLines = 1,
-                                softWrap = false,
-                                overflow = TextOverflow.Ellipsis,
-                                textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                            val labelTint by animateColorAsState(
+                                targetValue = if (selected) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.onSurfaceVariant,
+                                animationSpec = tween(210, easing = FastOutSlowInEasing),
+                                label = "nav-label-tint"
                             )
+
+                            Column(
+                                Modifier.weight(1f)
+                                    .fillMaxHeight()
+                                    .clip(RoundedCornerShape(19.dp))
+                                    .clickable(interactionSource = null, indication = null) {
+                                        if (selectedScreen != screen) {
+                                            haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                                            onSelect(screen)
+                                        }
+                                    }
+                                    .padding(horizontal = 1.dp, vertical = 6.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically)
+                            ) {
+                                Icon(
+                                    icons[index],
+                                    contentDescription = screen.localizedLabel(language),
+                                    tint = iconTint,
+                                    modifier = Modifier.size(21.dp)
+                                )
+                                Text(
+                                    screen.localizedLabel(language),
+                                    color = labelTint,
+                                    fontSize = 9.5.sp,
+                                    letterSpacing = (-0.15).sp,
+                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis,
+                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                                )
+                            }
                         }
                     }
-                }
 
-                Box(
-                    Modifier.offset { IntOffset(indicatorLeftPx.roundToInt(), 0) }
-                        .width(tabWidth - 6.dp)
-                        .height(58.dp)
-                        .align(Alignment.CenterStart)
-                        .graphicsLayer {
-                            scaleX = indicatorScaleX
-                            scaleY = indicatorScaleY
-                            translationY = if (dragging) -2.dp.toPx() else 0f
-                        }
-                        .clip(RoundedCornerShape(20.dp))
-                        .background(
-                            Brush.linearGradient(
-                                listOf(
-                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.15f),
-                                    MaterialTheme.colorScheme.secondary.copy(alpha = 0.075f),
-                                    Color.White.copy(alpha = 0.018f)
+                    Box(
+                        Modifier.offset { IntOffset(indicatorLeftPx.roundToInt(), 0) }
+                            .width(tabWidth - 6.dp)
+                            .height(58.dp)
+                            .align(Alignment.CenterStart)
+                            .graphicsLayer {
+                                scaleX = indicatorScaleX
+                                scaleY = indicatorScaleY
+                                translationY = if (thumbPressed) -2.dp.toPx() else 0f
+                            }
+                            .clip(RoundedCornerShape(20.dp))
+                            .background(
+                                Brush.linearGradient(
+                                    listOf(
+                                        MaterialTheme.colorScheme.primary.copy(alpha = 0.15f),
+                                        MaterialTheme.colorScheme.secondary.copy(alpha = 0.075f),
+                                        Color.White.copy(alpha = 0.018f)
+                                    )
                                 )
                             )
-                        )
-                        .border(
-                            0.8.dp,
-                            MaterialTheme.colorScheme.primary.copy(alpha = 0.13f),
-                            RoundedCornerShape(20.dp)
-                        )
-                        .pointerInput(tabWidthPx, availableWidthPx) {
-                            detectDragGestures(
-                                onDragStart = {
-                                    dragging = true
-                                    dragLeftPx = indicatorPosition.value.coerceIn(
-                                        0f,
-                                        (availableWidthPx - tabWidthPx).coerceAtLeast(0f)
-                                    )
-                                    lastDragIndex = currentSelectedIndex
-                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                },
-                                onDrag = { change, dragAmount ->
-                                    change.consume()
-                                    dragLeftPx = (dragLeftPx + dragAmount.x).coerceIn(
-                                        0f,
-                                        (availableWidthPx - tabWidthPx).coerceAtLeast(0f)
-                                    )
-                                    val nextIndex = ((dragLeftPx + tabWidthPx / 2f) / tabWidthPx)
-                                        .toInt()
-                                        .coerceIn(0, screens.lastIndex)
-                                    if (nextIndex != lastDragIndex) {
-                                        lastDragIndex = nextIndex
-                                        currentOnSelect(screens[nextIndex])
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    }
-                                },
-                                onDragEnd = { dragging = false },
-                                onDragCancel = { dragging = false }
+                            .border(
+                                0.8.dp,
+                                MaterialTheme.colorScheme.primary.copy(alpha = 0.13f),
+                                RoundedCornerShape(20.dp)
                             )
-                        }
-                )
+                    )
+                }
             }
         }
     }
