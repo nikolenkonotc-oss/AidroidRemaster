@@ -28,6 +28,7 @@ import androidx.activity.compose.setContent
 import androidx.lifecycle.lifecycleScope
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
@@ -172,8 +173,21 @@ private val Violet = Color(0xFF9270F5)
 private val VioletBright = Color(0xFFB69AFF)
 private val Cyan = Color(0xFF77DCEB)
 
-private enum class Screen(val label: String) {
+private private enum class UiLanguage {
+    RU, EN;
+    fun text(ru: String, en: String): String = if (this == RU) ru else en
+}
+
+enum class Screen(val label: String) {
     HOME("Главная"), CHAT("Чаты"), AGENT("Агент"), MODELS("Модели"), SETTINGS("Настройки")
+}
+
+private fun Screen.localizedLabel(language: UiLanguage): String = when (this) {
+    Screen.HOME -> language.text("Главная", "Home")
+    Screen.CHAT -> language.text("Чаты", "Chats")
+    Screen.AGENT -> language.text("Агент", "Agent")
+    Screen.MODELS -> language.text("Модели", "Models")
+    Screen.SETTINGS -> language.text("Настройки", "Settings")
 }
 
 private val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -259,8 +273,14 @@ private fun AidroidApp(
     var darkTheme by rememberSaveable {
         mutableStateOf(themePreferences.getBoolean("dark_theme", true))
     }
+    var uiLanguage by rememberSaveable {
+        mutableStateOf(if (themePreferences.getString("ui_language", "ru") == "en") UiLanguage.EN else UiLanguage.RU)
+    }
     LaunchedEffect(darkTheme, themePreferences) {
         themePreferences.edit().putBoolean("dark_theme", darkTheme).apply()
+    }
+    LaunchedEffect(uiLanguage, themePreferences) {
+        themePreferences.edit().putString("ui_language", if (uiLanguage == UiLanguage.EN) "en" else "ru").apply()
     }
     val accountStore = remember(context) { AccountProfileStore(context) }
     val googleAuthClient = remember(context) { GoogleAuthClient(context) }
@@ -374,15 +394,17 @@ private fun AidroidApp(
                     AidroidTopBar(
                         selectedScreen = selectedScreen,
                         hazeState = hazeState,
-                        onSettings = { selectedScreen = Screen.SETTINGS },
-                        onNewChat = {
-                            selectedScreen = Screen.CHAT
-                            selectedChatId = null
-                        }
+                        language = uiLanguage,
+                        onLanguageChange = { uiLanguage = it }
                     )
                 },
                 bottomBar = {
-                    AidroidBottomBar(selectedScreen = selectedScreen, hazeState = hazeState, onSelect = { selectedScreen = it })
+                    AidroidBottomBar(
+                        selectedScreen = selectedScreen,
+                        hazeState = hazeState,
+                        language = uiLanguage,
+                        onSelect = { selectedScreen = it }
+                    )
                 }
             ) { padding ->
                 Box(Modifier.fillMaxSize().padding(padding)) {
@@ -405,11 +427,13 @@ private fun AidroidApp(
                     ) { screen ->
                         when (screen) {
                             Screen.HOME -> HomeScreen(
+                                language = uiLanguage,
                                 providerManager = providerManager,
                                 onOpenChats = { selectedScreen = Screen.CHAT; selectedChatId = null },
                                 onOpenModels = { selectedScreen = Screen.MODELS }
                             )
                             Screen.CHAT -> ChatWorkspace(
+                                language = uiLanguage,
                                 repository = repository,
                                 agentRunner = agentRunner,
                                 agentTaskScope = agentTaskScope,
@@ -829,144 +853,96 @@ private fun LiquidGlassPanel(
 private fun AidroidTopBar(
     selectedScreen: Screen,
     hazeState: HazeState,
-    onSettings: () -> Unit,
-    onNewChat: () -> Unit
+    language: UiLanguage,
+    onLanguageChange: (UiLanguage) -> Unit
 ) {
-    val dark = MaterialTheme.colorScheme.background.red < 0.2f
     val isHome = selectedScreen == Screen.HOME
-    // Intentionally switch sizes immediately: the longer home brand gets compact actions,
-    // while section titles give the actions their full size.
-    val actionSize = if (isHome) 35.dp else 42.dp
-    val actionGap = if (isHome) 5.dp else 9.dp
-    val toolbarInteraction = remember { MutableInteractionSource() }
-    val squareBacking = if (dark) Color(0xFF080F1B) else Color(0xFFF0F1F8)
+    var languageMenuExpanded by remember { mutableStateOf(false) }
+    val languageInteraction = remember { MutableInteractionSource() }
 
-    Box(
-        Modifier.fillMaxWidth()
-            .background(
-                Brush.verticalGradient(
-                    listOf(
-                        squareBacking.copy(alpha = 0.96f),
-                        squareBacking.copy(alpha = 0.76f),
-                        squareBacking.copy(alpha = 0.26f)
-                    )
-                )
-            )
-            .statusBarsPadding()
-            .padding(horizontal = 13.dp, vertical = 6.dp)
-    ) {
+    Box(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 13.dp, vertical = 6.dp)) {
         LiquidGlassPanel(
             hazeState = hazeState,
             modifier = Modifier.fillMaxWidth(),
-            cornerRadius = 27,
+            cornerRadius = 30,
             highlighted = isHome,
             shadowElevation = 8.dp,
-            interactionSource = toolbarInteraction
+            interactionSource = languageInteraction
         ) {
             Row(
-                Modifier.fillMaxWidth()
-                    .heightIn(min = 60.dp)
-                    .padding(horizontal = 15.dp, vertical = 7.dp),
+                Modifier.fillMaxWidth().height(62.dp)
+                    .padding(start = 17.dp, end = 10.dp, top = 6.dp, bottom = 6.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Box(
-                    Modifier.weight(1f),
-                    contentAlignment = Alignment.CenterStart
-                ) {
-                    if (isHome) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(
-                                Modifier.size(40.dp)
-                                    .shadow(8.dp, RoundedCornerShape(14.dp), clip = false)
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .background(
-                                        Brush.linearGradient(
-                                            listOf(Color(0xFFE4D9FF), Violet, Color(0xFF6550B8))
-                                        )
-                                    )
-                                    .border(
-                                        1.dp,
-                                        Color.White.copy(alpha = 0.32f),
-                                        RoundedCornerShape(14.dp)
-                                    ),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Image(
-                                    painter = painterResource(R.mipmap.ic_launcher_foreground),
-                                    contentDescription = "Aidroid Remaster",
-                                    modifier = Modifier.size(33.dp)
-                                )
+                AnimatedContent(
+                    targetState = selectedScreen,
+                    modifier = Modifier.weight(1f).height(48.dp),
+                    transitionSpec = {
+                        (fadeIn(tween(190, delayMillis = 20, easing = FastOutSlowInEasing)) +
+                            slideInVertically(initialOffsetY = { it / 3 }, animationSpec = tween(300, easing = FastOutSlowInEasing)))
+                            .togetherWith(
+                                fadeOut(tween(115, easing = FastOutSlowInEasing)) +
+                                    slideOutVertically(targetOffsetY = { -it / 5 }, animationSpec = tween(165, easing = FastOutSlowInEasing))
+                            ).using(SizeTransform(clip = false))
+                    },
+                    label = "floating-toolbar-heading"
+                ) { screen ->
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.CenterStart) {
+                        if (screen == Screen.HOME) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Box(
+                                    Modifier.size(39.dp).clip(RoundedCornerShape(14.dp))
+                                        .background(Brush.linearGradient(listOf(Color(0xFFDCCBFF), Violet, Color(0xFF6550B8)))),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Image(painter = painterResource(R.mipmap.ic_launcher_foreground), contentDescription = "Aidroid Remaster", modifier = Modifier.size(32.dp))
+                                }
+                                Spacer(Modifier.width(10.dp))
+                                Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                                    Text("AIDROID", color = MaterialTheme.colorScheme.onBackground, fontWeight = FontWeight.Black, letterSpacing = 1.9.sp, maxLines = 1)
+                                    Text("REMASTER  /  AI STUDIO", color = MaterialTheme.colorScheme.secondary, style = MaterialTheme.typography.labelSmall, letterSpacing = 0.9.sp, maxLines = 1)
+                                }
                             }
-                            Spacer(Modifier.width(10.dp))
-                            Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                                Text(
-                                    "AIDROID",
-                                    color = MaterialTheme.colorScheme.onBackground,
-                                    fontWeight = FontWeight.Black,
-                                    letterSpacing = 2.0.sp,
-                                    maxLines = 1
-                                )
-                                Text(
-                                    "REMASTER  /  AI STUDIO",
-                                    color = MaterialTheme.colorScheme.secondary,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    letterSpacing = 1.0.sp,
-                                    maxLines = 1
-                                )
-                            }
+                        } else {
+                            Text(
+                                screen.localizedLabel(language),
+                                color = MaterialTheme.colorScheme.onBackground,
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = (-0.3).sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
-                    } else {
-                        Text(
-                            selectedScreen.label,
-                            color = MaterialTheme.colorScheme.onBackground,
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = (-0.25).sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
                     }
                 }
 
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(actionGap)
-                ) {
-                    Box(
-                        Modifier.size(actionSize)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.055f))
-                            .clickable(
-                                interactionSource = toolbarInteraction,
-                                indication = null,
-                                onClick = onNewChat
-                            ),
-                        contentAlignment = Alignment.Center
+                Box {
+                    Row(
+                        Modifier.clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.075f))
+                            .clickable(interactionSource = languageInteraction, indication = null) { languageMenuExpanded = true }
+                            .padding(horizontal = 13.dp, vertical = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Icon(
-                            Icons.Filled.Add,
-                            contentDescription = "Новый чат",
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(if (isHome) 20.dp else 22.dp)
-                        )
+                        Icon(Icons.Filled.Language, contentDescription = language.text("Язык интерфейса", "Interface language"), tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(17.dp))
+                        Text(if (language == UiLanguage.RU) "RU" else "EN", color = MaterialTheme.colorScheme.onSurface, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.4.sp)
+                        Icon(Icons.Filled.ExpandMore, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
                     }
-                    Box(
-                        Modifier.size(actionSize)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.035f))
-                            .clickable(
-                                interactionSource = toolbarInteraction,
-                                indication = null,
-                                onClick = onSettings
-                            ),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            Icons.Filled.Tune,
-                            contentDescription = "Настройки",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(if (isHome) 18.dp else 20.dp)
+                    DropdownMenu(expanded = languageMenuExpanded, onDismissRequest = { languageMenuExpanded = false }) {
+                        DropdownMenuItem(
+                            text = { Text("Русский") },
+                            leadingIcon = { Text("RU", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold) },
+                            trailingIcon = { if (language == UiLanguage.RU) Icon(Icons.Filled.Check, null, tint = MaterialTheme.colorScheme.primary) },
+                            onClick = { languageMenuExpanded = false; onLanguageChange(UiLanguage.RU) }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("English · preview") },
+                            leadingIcon = { Text("EN", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold) },
+                            trailingIcon = { if (language == UiLanguage.EN) Icon(Icons.Filled.Check, null, tint = MaterialTheme.colorScheme.primary) },
+                            onClick = { languageMenuExpanded = false; onLanguageChange(UiLanguage.EN) }
                         )
                     }
                 }
@@ -977,6 +953,7 @@ private fun AidroidTopBar(
 
 @Composable
 private fun HomeScreen(
+    language: UiLanguage,
     providerManager: ProviderManager,
     onOpenChats: () -> Unit,
     onOpenModels: () -> Unit
@@ -996,20 +973,20 @@ private fun HomeScreen(
         item {
             Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
                 Text(
-                    "PERSONAL AI WORKSPACE",
+                    language.text("ЛИЧНОЕ AI-ПРОСТРАНСТВО", "PERSONAL AI WORKSPACE"),
                     color = MaterialTheme.colorScheme.secondary,
                     style = MaterialTheme.typography.labelMedium,
                     letterSpacing = 1.8.sp
                 )
                 Text(
-                    "Твой AI. Твои правила.",
+                    language.text("Твой AI. Твои правила.", "Your AI. Your rules."),
                     color = MaterialTheme.colorScheme.onBackground,
                     style = MaterialTheme.typography.headlineLarge,
                     fontWeight = FontWeight.Bold,
                     lineHeight = 39.sp
                 )
                 Text(
-                    "Модели, диалоги и инструменты — в одном управляемом пространстве.",
+                    language.text("Модели, диалоги и инструменты — в одном управляемом пространстве.", "Models, chats and tools in one place you control."),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     style = MaterialTheme.typography.bodyMedium
                 )
@@ -1043,21 +1020,21 @@ private fun HomeScreen(
                         ) {
                             Box(Modifier.size(8.dp).background(heroAccent, CircleShape))
                             Text(
-                                if (activeProvider != null) "МОДЕЛЬ ВЫБРАНА" else "МОДЕЛЬ НЕ ВЫБРАНА",
+                                if (activeProvider != null) language.text("МОДЕЛЬ ВЫБРАНА", "MODEL SELECTED") else language.text("МОДЕЛЬ НЕ ВЫБРАНА", "NO MODEL SELECTED"),
                                 color = heroAccent,
                                 style = MaterialTheme.typography.labelMedium,
                                 letterSpacing = 1.15.sp
                             )
                             Spacer(Modifier.weight(1f))
                             Text(
-                                "$providerCount ПОДКЛЮЧ.",
+                                if (language == UiLanguage.RU) "$providerCount ПОДКЛЮЧ." else "$providerCount CONNECTIONS",
                                 color = heroMuted,
                                 style = MaterialTheme.typography.labelSmall,
                                 letterSpacing = 0.7.sp
                             )
                         }
                         Text(
-                            if (activeProvider != null) activeProvider.name else "Начни с подключения модели",
+                            if (activeProvider != null) activeProvider.name else language.text("Начни с подключения модели", "Connect a model to get started"),
                             color = heroText,
                             style = MaterialTheme.typography.headlineMedium,
                             fontWeight = FontWeight.Bold,
@@ -1067,15 +1044,15 @@ private fun HomeScreen(
                         )
                         Text(
                             if (activeProvider != null) {
-                                "Модель: ${activeProvider.model}. Можно продолжить в чате или изменить подключение."
+                                language.text("Модель: ${activeProvider.model}. Можно продолжить в чате или изменить подключение.", "Model: ${activeProvider.model}. Continue in chat or change the connection.")
                             } else {
-                                "Добавь провайдера и выбери активную модель — после этого можно будет общаться с ИИ."
+                                language.text("Добавь провайдера и выбери активную модель — после этого можно будет общаться с ИИ.", "Add a provider and choose a model to start chatting with AI.")
                             },
                             color = heroMuted,
                             style = MaterialTheme.typography.bodyMedium
                         )
                         GlowButton(
-                            text = if (activeProvider != null) "Открыть чаты" else "Настроить модель",
+                            text = if (activeProvider != null) language.text("Открыть чаты", "Open chats") else language.text("Настроить модель", "Set up a model"),
                             onClick = if (activeProvider != null) onOpenChats else onOpenModels
                         )
                     }
@@ -1090,16 +1067,16 @@ private fun HomeScreen(
                 QuickCard(
                     Modifier.weight(1f).heightIn(min = 148.dp),
                     Icons.Filled.Chat,
-                    "Мои чаты",
-                    "История и отдельные контексты",
+                    language.text("Мои чаты", "My chats"),
+                    language.text("История и отдельные контексты", "History and separate contexts"),
                     onOpenChats
                 )
                 QuickCard(
                     Modifier.weight(1f).heightIn(min = 148.dp),
                     Icons.Filled.Storage,
-                    "Модели",
-                    if (providerCount == 0) "Подключить первого провайдера"
-                    else "$providerCount сохранённых подключений",
+                    language.text("Модели", "Models"),
+                    if (providerCount == 0) language.text("Подключить первого провайдера", "Connect your first provider")
+                    else if (language == UiLanguage.RU) "$providerCount сохранённых подключений" else "$providerCount saved connections",
                     onOpenModels
                 )
             }
@@ -1107,8 +1084,8 @@ private fun HomeScreen(
         item {
             InfoCard(
                 Icons.Filled.Security,
-                "Контроль данных",
-                "Чаты и вложения хранятся на устройстве. После входа через Google текстовая история и профиль могут синхронизироваться через Firebase."
+                language.text("Контроль данных", "Data control"),
+                language.text("Чаты и вложения хранятся на устройстве. После входа через Google текстовая история и профиль могут синхронизироваться через Firebase.", "Chats and attachments stay on your device. After Google sign-in, chat history and your profile can sync through Firebase.")
             )
         }
     }
@@ -1190,6 +1167,7 @@ private fun QuickCard(
 private fun AidroidBottomBar(
     selectedScreen: Screen,
     hazeState: HazeState,
+    language: UiLanguage,
     onSelect: (Screen) -> Unit
 ) {
     val screens = Screen.values()
@@ -1201,21 +1179,10 @@ private fun AidroidBottomBar(
         Icons.Filled.Settings
     )
     val selectedIndex = screens.indexOf(selectedScreen).coerceAtLeast(0)
-    val dark = MaterialTheme.colorScheme.background.red < 0.2f
-    val squareBacking = if (dark) Color(0xFF080F1B) else Color(0xFFF0F1F8)
     val dockInteraction = remember { MutableInteractionSource() }
 
     Box(
         Modifier.fillMaxWidth()
-            .background(
-                Brush.verticalGradient(
-                    listOf(
-                        squareBacking.copy(alpha = 0.12f),
-                        squareBacking.copy(alpha = 0.72f),
-                        squareBacking.copy(alpha = 0.96f)
-                    )
-                )
-            )
             .navigationBarsPadding()
             .padding(horizontal = 12.dp, vertical = 5.dp)
     ) {
@@ -1295,12 +1262,12 @@ private fun AidroidBottomBar(
                         ) {
                             Icon(
                                 icons[index],
-                                contentDescription = screen.label,
+                                contentDescription = screen.localizedLabel(language),
                                 tint = iconTint,
                                 modifier = Modifier.size(21.dp)
                             )
                             Text(
-                                screen.label,
+                                screen.localizedLabel(language),
                                 color = labelTint,
                                 fontSize = 9.5.sp,
                                 letterSpacing = (-0.15).sp,
@@ -1320,6 +1287,7 @@ private fun AidroidBottomBar(
 
 @Composable
 private fun ChatWorkspace(
+    language: UiLanguage,
     repository: ChatRepository,
     agentRunner: AgentRunner,
     agentTaskScope: CoroutineScope,
@@ -1403,6 +1371,7 @@ private fun ChatWorkspace(
     ) { destinationChatId ->
         if (destinationChatId == null) {
             ChatListScreen(
+                language = language,
                 activeChats = activeChats,
                 archivedChats = archivedChats,
                 loading = loading,
@@ -1486,6 +1455,7 @@ private fun ConversationLoadingState() {
 
 @Composable
 private fun ChatListScreen(
+    language: UiLanguage,
     activeChats: List<ChatEntity>,
     archivedChats: List<ChatEntity>,
     loading: Boolean,
@@ -1506,7 +1476,9 @@ private fun ChatListScreen(
     val filtered = (if (archived) archivedChats else activeChats)
         .filter { it.title.contains(query, ignoreCase = true) }
     val count = filtered.size
-    val countWord = when {
+    val countWord = if (language == UiLanguage.EN) {
+        if (count == 1) "dialog" else "dialogs"
+    } else when {
         count % 100 in 11..14 -> "диалогов"
         count % 10 == 1 -> "диалог"
         count % 10 in 2..4 -> "диалога"
@@ -1526,13 +1498,13 @@ private fun ChatListScreen(
                 verticalArrangement = Arrangement.spacedBy(3.dp)
             ) {
                 Text(
-                    if (archived) "Архив" else "Мои чаты",
+                    if (archived) language.text("Архив", "Archive") else language.text("Мои чаты", "My chats"),
                     color = MaterialTheme.colorScheme.onBackground,
                     style = MaterialTheme.typography.headlineMedium,
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    if (archived) "${filtered.size} сохранённых диалогов" else "$count $countWord",
+                    if (archived) { if (language == UiLanguage.RU) "${filtered.size} сохранённых диалогов" else "${filtered.size} saved dialogs" } else "$count $countWord",
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     style = MaterialTheme.typography.bodySmall
                 )
@@ -1566,7 +1538,7 @@ private fun ChatListScreen(
                 } else {
                     Icon(
                         Icons.Filled.Add,
-                        contentDescription = "Создать чат",
+                        contentDescription = language.text("Создать чат", "Create chat"),
                         tint = Color.White,
                         modifier = Modifier.size(29.dp)
                     )
@@ -1586,14 +1558,14 @@ private fun ChatListScreen(
             value = query,
             onValueChange = { query = it },
             modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text("Поиск по чатам") },
+            placeholder = { Text(language.text("Поиск по чатам", "Search chats")) },
             leadingIcon = { Icon(Icons.Filled.Search, null) },
             trailingIcon = {
                 if (query.isNotEmpty()) {
                     PressAnimatedIconButton(
                         onClick = { query = "" },
                         icon = Icons.Filled.Close,
-                        contentDescription = "Очистить поиск",
+                        contentDescription = language.text("Очистить поиск", "Clear search"),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
@@ -1654,7 +1626,7 @@ private fun ChatListScreen(
             )
 
             Row(Modifier.fillMaxSize()) {
-                listOf(false to "Все чаты", true to "Архив").forEach { (isArchive, label) ->
+                listOf(false to language.text("Все чаты", "All chats"), true to language.text("Архив", "Archive")).forEach { (isArchive, label) ->
                     val selected = archived == isArchive
                     val tabTint by animateColorAsState(
                         targetValue = if (selected) MaterialTheme.colorScheme.primary
@@ -1758,14 +1730,14 @@ private fun ChatListScreen(
                                     )
                                 }
                                 Text(
-                                    if (query.isBlank()) "Твоё пространство диалогов" else "Ничего не найдено",
+                                    if (query.isBlank()) language.text("Твоё пространство диалогов", "Your chat space") else language.text("Ничего не найдено", "Nothing found"),
                                     color = MaterialTheme.colorScheme.onSurface,
                                     fontWeight = FontWeight.Bold,
                                     style = MaterialTheme.typography.titleLarge
                                 )
                                 Text(
                                     if (query.isBlank()) {
-                                        "Создай новый чат — история и контекст будут храниться на устройстве."
+                                        language.text("Создай новый чат — история и контекст будут храниться на устройстве.", "Create a chat. Its history and context will be stored on this device.")
                                     } else {
                                         "Попробуй изменить поисковый запрос."
                                     },
@@ -1774,7 +1746,7 @@ private fun ChatListScreen(
                                 )
                                 if (query.isBlank() && !showArchive) {
                                     Spacer(Modifier.height(2.dp))
-                                    GlowButton("Создать первый чат", onCreate)
+                                    GlowButton(language.text("Создать первый чат", "Create first chat"), onCreate)
                                 }
                             }
                         }
@@ -1807,10 +1779,10 @@ private fun ChatListScreen(
         var title by remember(chat.id) { mutableStateOf(chat.title) }
         AlertDialog(
             onDismissRequest = { renameTarget = null },
-            title = { Text("Переименовать чат", color = MaterialTheme.colorScheme.onSurface) },
-            text = { OutlinedTextField(value = title, onValueChange = { title = it }, singleLine = true, label = { Text("Название") }, colors = auroraTextFieldColors()) },
-            confirmButton = { PressAnimatedTextButton("Сохранить") { onRename(chat, title); renameTarget = null } },
-            dismissButton = { PressAnimatedTextButton("Отмена") { renameTarget = null } },
+            title = { Text(language.text("Переименовать чат", "Rename chat"), color = MaterialTheme.colorScheme.onSurface) },
+            text = { OutlinedTextField(value = title, onValueChange = { title = it }, singleLine = true, label = { Text(language.text("Название", "Name")) }, colors = auroraTextFieldColors()) },
+            confirmButton = { PressAnimatedTextButton(language.text("Сохранить", "Save")) { onRename(chat, title); renameTarget = null } },
+            dismissButton = { PressAnimatedTextButton(language.text("Отмена", "Cancel")) { renameTarget = null } },
             shape = RoundedCornerShape(28.dp),
             containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.98f),
             tonalElevation = 0.dp
@@ -1819,15 +1791,15 @@ private fun ChatListScreen(
     deleteTarget?.let { chat ->
         AlertDialog(
             onDismissRequest = { deleteTarget = null },
-            title = { Text("Удалить диалог?", color = MaterialTheme.colorScheme.onSurface) },
-            text = { Text("«${chat.title}» и все его сообщения будут удалены без возможности восстановления.", color = MaterialTheme.colorScheme.onSurfaceVariant) },
+            title = { Text(language.text("Удалить диалог?", "Delete chat?"), color = MaterialTheme.colorScheme.onSurface) },
+            text = { Text(language.text("«${chat.title}» и все его сообщения будут удалены без возможности восстановления.", "“${chat.title}” and all its messages will be permanently deleted."), color = MaterialTheme.colorScheme.onSurfaceVariant) },
             confirmButton = {
                 PressAnimatedTextButton(
-                    text = "Удалить",
+                    text = language.text("Удалить", "Delete"),
                     colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
                 ) { onDelete(chat); deleteTarget = null }
             },
-            dismissButton = { PressAnimatedTextButton("Отмена") { deleteTarget = null } },
+            dismissButton = { PressAnimatedTextButton(language.text("Отмена", "Cancel")) { deleteTarget = null } },
             shape = RoundedCornerShape(28.dp),
             containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.98f),
             tonalElevation = 0.dp
