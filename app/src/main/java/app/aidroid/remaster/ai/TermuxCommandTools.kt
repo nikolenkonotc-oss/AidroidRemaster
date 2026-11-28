@@ -319,36 +319,19 @@ object TermuxCommandTools {
     }
 
     private suspend fun ensureTermuxInstalled(context: Context) {
-        val info = try {
+        try {
             context.packageManager.getPackageInfo(TERMUX_PACKAGE, 0)
         } catch (_: Exception) {
-            throw IllegalStateException("Termux не установлен или Android не видит пакет com.termux.")
-        }
-
-        // Do not impose a version-number cutoff. Termux builds can expose
-        // RUN_COMMAND independently of their versionName format; verify the
-        // actual permission and service below, then report real bridge errors.
-        // Do not use getPermissionInfo() as a compatibility gate here. Android
-        // package visibility and vendor PackageManager implementations can hide
-        // a permission record even when the Termux service and permission work.
-        // The authoritative checks are the actual grant and service invocation.
-        val serviceInfo = runCatching {
-            context.packageManager.getServiceInfo(
-                ComponentName(TERMUX_PACKAGE, TERMUX_SERVICE),
-                PackageManager.GET_META_DATA
-            )
-        }.getOrElse { error ->
             throw IllegalStateException(
-                "Android не смог найти службу Termux RunCommandService. Проверь, что Termux установлен и включён. Подробности: ${error.message ?: error.javaClass.simpleName}",
-                error
-            )
-        }
-        if (!serviceInfo.exported) {
-            throw IllegalStateException(
-                "Служба Termux RunCommandService найдена, но не экспортируется для внешних приложений. Проверь установленную сборку Termux."
+                "Основное приложение Termux (пакет com.termux) не найдено Android. Установи или включи Termux, затем повтори команду."
             )
         }
 
+        // Do not preflight RunCommandService with getServiceInfo(). Some Android
+        // PackageManager implementations can report NameNotFoundException for
+        // a service even though the explicit service start is permitted. The
+        // actual startService() result below is the authoritative availability
+        // check and avoids rejecting a working Termux bridge prematurely.
         if (context.checkSelfPermission(RUN_COMMAND_PERMISSION) != PackageManager.PERMISSION_GRANTED) {
             val granted = requestRunCommandPermission(context)
             if (!granted ||
@@ -388,21 +371,32 @@ object TermuxCommandTools {
             putExtra("com.termux.RUN_COMMAND_COMMAND_LABEL", "Aidroid Remaster")
             putExtra("com.termux.RUN_COMMAND_PENDING_INTENT", callback)
         }
-        try {
+        val startedComponent = try {
             context.startService(intent)
         } catch (error: SecurityException) {
             pendingResults.remove(executionId)
             callback.cancel()
             throw IllegalStateException(
-                "Termux отклонил запуск. Проверь разрешение Aidroid RUN_COMMAND и allow-external-apps=true в ~/.termux/termux.properties.",
+                "Android запретил запуск RunCommandService. Проверь разрешение Aidroid RUN_COMMAND и параметр allow-external-apps=true в ~/.termux/termux.properties.",
                 error
             )
         } catch (error: Exception) {
             pendingResults.remove(executionId)
             callback.cancel()
             throw IllegalStateException(
-                "Не удалось запустить Termux. Проверь установку приложения и разрешение RUN_COMMAND.",
+                "Ошибка при прямом запуске Termux RunCommandService: ${error.message ?: error.javaClass.simpleName}",
                 error
+            )
+        }
+
+        if (startedComponent == null) {
+            pendingResults.remove(executionId)
+            callback.cancel()
+            val termuxVersion = runCatching {
+                context.packageManager.getPackageInfo(TERMUX_PACKAGE, 0).versionName
+            }.getOrNull()
+            throw IllegalStateException(
+                "Пакет Termux найден${termuxVersion?.let { " (версия $it)" } ?: ""}, но Android вернул null при прямом запуске $TERMUX_PACKAGE/$TERMUX_SERVICE. В этой сборке служба RUN_COMMAND недоступна или отключена. Это уже результат реального запуска, а не предварительной проверки PackageManager."
             )
         }
 
