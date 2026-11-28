@@ -219,6 +219,23 @@ object AndroidControlTools {
                     }
                 )
             )
+            add(
+                LlmTool(
+                    name = "android_open_app_settings",
+                    description = "Открывает штатную страницу сведений о приложении Android по точному package_name из android_list_apps. Ничего не меняет самостоятельно: пользователь может вручную управлять разрешениями, уведомлениями, хранилищем и батареей в системном интерфейсе.",
+                    parameters = buildJsonObject {
+                        put("type", "object")
+                        putJsonObject("properties") {
+                            putJsonObject("package_name") {
+                                put("type", "string")
+                                put("description", "Точный package_name приложения из результата android_list_apps.")
+                            }
+                        }
+                        putJsonArray("required") { add(JsonPrimitive("package_name")) }
+                        put("additionalProperties", false)
+                    }
+                )
+            )
         }
     }
 
@@ -229,9 +246,9 @@ object AndroidControlTools {
         context: Context? = null
     ): AgentToolResult =
         when (name) {
-            "android_open_app" -> {
+            "android_open_app", "android_open_app_settings" -> {
                 val appContext = context
-                    ?: throw IllegalArgumentException("Контекст Android недоступен для запуска приложения.")
+                    ?: throw IllegalArgumentException("Контекст Android недоступен.")
                 val packageName = arguments["package_name"]?.jsonPrimitive?.contentOrNull?.trim()
                     ?: throw IllegalArgumentException("Не указан package_name приложения.")
                 require(packageName.matches(Regex("[A-Za-z0-9_]+(?:\\.[A-Za-z0-9_]+)+"))) {
@@ -239,12 +256,13 @@ object AndroidControlTools {
                 }
                 val app = discoverLaunchableApps(appContext).firstOrNull { it.packageName == packageName }
                     ?: throw IllegalArgumentException("Приложение с package_name '$packageName' не найдено среди доступных ярлыков запуска.")
+                val isSettings = name == "android_open_app_settings"
                 actionResult(
                     chatId = chatId,
-                    title = "Открыть приложение «${app.label}»?",
-                    subject = "launch_app",
+                    title = if (isSettings) "Открыть системные сведения о приложении «${app.label}»?" else "Открыть приложение «${app.label}»?",
+                    subject = if (isSettings) "open_app_settings" else "launch_app",
                     body = app.packageName,
-                    text = "Подготовлен запуск приложения «${app.label}»."
+                    text = if (isSettings) "Подготовлено открытие системной страницы приложения «${app.label}»." else "Подготовлен запуск приложения «${app.label}»."
                 )
             }
             "android_open_settings" -> {
@@ -346,7 +364,8 @@ object AndroidControlTools {
                 "open_settings_panel",
                 "set_audio_volume",
                 "set_display_parameter",
-                "launch_app"
+                "launch_app",
+                "open_app_settings"
             )
 
     fun readDeviceStatus(context: Context): String {
@@ -412,6 +431,7 @@ object AndroidControlTools {
             "set_audio_volume" -> setAudioVolume(context, action.body)
             "set_display_parameter" -> setDisplayParameter(context, action.body)
             "launch_app" -> openApp(context, action.body)
+            "open_app_settings" -> openAppSettings(context, action.body)
             else -> throw IllegalArgumentException("Неизвестное действие Android.")
         }
     }
@@ -441,6 +461,20 @@ object AndroidControlTools {
         launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         context.startActivity(launchIntent)
         return AgentToolResult("Открыто приложение «${app.label}».")
+    }
+
+    private fun openAppSettings(context: Context, packageName: String): AgentToolResult {
+        require(packageName.matches(Regex("[A-Za-z0-9_]+(?:\\.[A-Za-z0-9_]+)+"))) {
+            "Некорректный package_name приложения."
+        }
+        val app = discoverLaunchableApps(context).firstOrNull { it.packageName == packageName }
+            ?: throw IllegalArgumentException("Приложение больше не доступно среди ярлыков запуска.")
+        val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+            data = Uri.parse("package:${app.packageName}")
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        context.startActivity(intent)
+        return AgentToolResult("Открыты системные сведения о приложении «${app.label}». Разрешения и другие параметры меняются только пользователем в Android.")
     }
 
     private fun actionResult(
