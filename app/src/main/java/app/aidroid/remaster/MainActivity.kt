@@ -321,33 +321,33 @@ private fun AidroidApp(
 
     val scheme = if (darkTheme) {
         darkColorScheme(
-            primary = VioletBright,
-            onPrimary = Color(0xFF21143D),
-            secondary = Cyan,
-            background = Color(0xFF0B0A13),
-            surface = Color(0xFF171522),
-            surfaceVariant = Color(0xFF252235),
-            onBackground = Color(0xFFF6F2FF),
-            onSurface = Color(0xFFF6F2FF),
-            onSurfaceVariant = Color(0xFFBDB6D0),
-            primaryContainer = Color(0xFF342653),
-            onPrimaryContainer = Color(0xFFEDE4FF)
+            primary = Color(0xFFBBA8FF),
+            onPrimary = Color(0xFF21183C),
+            secondary = Color(0xFF8DE7E0),
+            background = Color(0xFF090D17),
+            surface = Color(0xFF151C2B),
+            surfaceVariant = Color(0xFF222D40),
+            onBackground = Color(0xFFF7F8FF),
+            onSurface = Color(0xFFF7F8FF),
+            onSurfaceVariant = Color(0xFFB9C1D3),
+            primaryContainer = Color(0xFF34314F),
+            onPrimaryContainer = Color(0xFFF0EBFF)
         )
     } else {
         lightColorScheme(
-            primary = Color(0xFF6040B8),
+            primary = Color(0xFF6554C8),
             onPrimary = Color.White,
-            secondary = Color(0xFF8060C8),
-            background = Color(0xFFF1F0F7),
-            surface = Color(0xFFFCFBFF),
-            surfaceVariant = Color(0xFFE9E7F0),
-            onBackground = Color(0xFF211D2D),
-            onSurface = Color(0xFF211D2D),
-            onSurfaceVariant = Color(0xFF5C566B),
-            outline = Color(0xFF817A91),
-            outlineVariant = Color(0xFFD8D3E2),
-            primaryContainer = Color(0xFFE8E1FA),
-            onPrimaryContainer = Color(0xFF2C1A55),
+            secondary = Color(0xFF397E91),
+            background = Color(0xFFF2F4FA),
+            surface = Color(0xFFFCFDFF),
+            surfaceVariant = Color(0xFFE8ECF5),
+            onBackground = Color(0xFF1D2434),
+            onSurface = Color(0xFF202638),
+            onSurfaceVariant = Color(0xFF586276),
+            outline = Color(0xFF78839A),
+            outlineVariant = Color(0xFFD7DDE9),
+            primaryContainer = Color(0xFFE8E5FC),
+            onPrimaryContainer = Color(0xFF2B245A),
             errorContainer = Color(0xFFFFE8EC),
             onErrorContainer = Color(0xFF5A1728)
         )
@@ -362,6 +362,7 @@ private fun AidroidApp(
                 contentColor = MaterialTheme.colorScheme.onBackground,
                 topBar = {
                     AidroidTopBar(
+                        selectedScreen = selectedScreen,
                         onSettings = { selectedScreen = Screen.SETTINGS },
                         onNewChat = {
                             selectedScreen = Screen.CHAT
@@ -379,14 +380,25 @@ private fun AidroidApp(
                         targetState = selectedScreen,
                         transitionSpec = {
                             (slideInHorizontally(
-                                initialOffsetX = { fullWidth -> fullWidth / 18 },
-                                animationSpec = tween(240, easing = FastOutSlowInEasing)
-                            ) + fadeIn(animationSpec = tween(240, easing = FastOutSlowInEasing)))
+                                initialOffsetX = { fullWidth -> fullWidth / 15 },
+                                animationSpec = spring(
+                                    dampingRatio = 0.88f,
+                                    stiffness = Spring.StiffnessMediumLow
+                                )
+                            ) + fadeIn(tween(210, easing = FastOutSlowInEasing)) +
+                                scaleIn(
+                                    initialScale = 0.972f,
+                                    animationSpec = spring(
+                                        dampingRatio = 0.86f,
+                                        stiffness = Spring.StiffnessMediumLow
+                                    )
+                                ))
                                 .togetherWith(
                                     slideOutHorizontally(
-                                        targetOffsetX = { fullWidth -> -fullWidth / 24 },
-                                        animationSpec = tween(170, easing = FastOutSlowInEasing)
-                                    ) + fadeOut(animationSpec = tween(170, easing = FastOutSlowInEasing))
+                                        targetOffsetX = { fullWidth -> -fullWidth / 26 },
+                                        animationSpec = tween(165, easing = FastOutSlowInEasing)
+                                    ) + fadeOut(tween(135, easing = FastOutSlowInEasing)) +
+                                        scaleOut(targetScale = 0.988f, animationSpec = tween(165))
                                 )
                         },
                         label = "main-screen"
@@ -699,9 +711,16 @@ private fun AuroraBackdrop(dark: Boolean) {
             center = Offset(w * (0.92f - phase * 0.28f), h * (0.67f - drift * 0.12f))
         )
         drawCircle(
-            brush = Brush.radialGradient(listOf(rose.copy(alpha = if (dark) 0.18f else 0.07f), Color.Transparent)),
-            radius = size.minDimension * 0.56f,
+            brush = Brush.radialGradient(listOf(rose.copy(alpha = if (dark) 0.20f else 0.075f), Color.Transparent)),
+            radius = size.minDimension * 0.60f,
             center = Offset(w * (0.58f - phase * 0.12f), h * (0.94f - drift * 0.18f))
+        )
+        drawOval(
+            brush = Brush.radialGradient(
+                listOf(Color.White.copy(alpha = if (dark) 0.045f else 0.14f), Color.Transparent)
+            ),
+            topLeft = Offset(w * (0.08f + phase * 0.10f), h * (0.38f + drift * 0.08f)),
+            size = Size(w * 0.82f, h * 0.34f)
         )
     }
 }
@@ -716,29 +735,31 @@ internal fun GlassPanel(
     content: @Composable BoxScope.() -> Unit
 ) {
     val dark = MaterialTheme.colorScheme.background.red < 0.2f
-    val targetShadow = shadowElevation ?: if (dark) 16.dp else 7.dp
+    val targetShadow = shadowElevation ?: if (dark) 18.dp else 8.dp
     val animatedShadow by animateDpAsState(
         targetValue = targetShadow,
-        animationSpec = tween(320, easing = FastOutSlowInEasing),
+        animationSpec = spring(dampingRatio = 0.9f, stiffness = Spring.StiffnessMediumLow),
         label = "glass-panel-shadow"
     )
     val panelShadow = if (animateShadow) animatedShadow else targetShadow
     val shape = RoundedCornerShape(cornerRadius.dp)
     val accent = MaterialTheme.colorScheme.primary
+    // Layered translucent tints and specular highlights evoke glass without expensive blur passes.
     val panelColors = if (dark) {
         listOf(
-            if (highlighted) Color(0xFF3B3159).copy(alpha = 0.92f) else Color(0xFF27253A).copy(alpha = 0.92f),
-            Color(0xFF111827).copy(alpha = 0.95f),
-            Color(0xFF182A35).copy(alpha = 0.90f)
+            if (highlighted) Color(0xFF4A3F68).copy(alpha = 0.76f) else Color(0xFF29364D).copy(alpha = 0.70f),
+            Color(0xFF172235).copy(alpha = 0.78f),
+            Color(0xFF16303D).copy(alpha = 0.70f)
         )
     } else {
         listOf(
-            if (highlighted) Color(0xFFF4F0FF) else Color(0xFFFCFBFF),
-            Color(0xFFF3F1F8),
-            Color(0xFFF0ECF8)
+            if (highlighted) Color.White.copy(alpha = 0.84f) else Color.White.copy(alpha = 0.76f),
+            Color(0xFFF1F4FB).copy(alpha = 0.78f),
+            Color(0xFFE9EFF8).copy(alpha = 0.72f)
         )
     }
-    val edge = if (dark) Color.White.copy(alpha = 0.16f) else Color(0xFFD7D2E2)
+    val edge = if (dark) Color.White.copy(alpha = 0.25f) else Color.White.copy(alpha = 0.92f)
+
     Box(
         modifier = modifier
             .shadow(panelShadow, shape, clip = false)
@@ -749,20 +770,43 @@ internal fun GlassPanel(
                 Brush.linearGradient(
                     listOf(
                         edge,
-                        accent.copy(alpha = if (dark) 0.24f else 0.12f),
-                        edge.copy(alpha = if (dark) 0.72f else 0.82f)
+                        accent.copy(alpha = if (dark) 0.28f else 0.16f),
+                        edge.copy(alpha = if (dark) 0.58f else 0.74f)
                     )
                 ),
                 shape
             )
     ) {
+        Box(
+            Modifier.matchParentSize().background(
+                Brush.verticalGradient(
+                    listOf(
+                        Color.White.copy(alpha = if (dark) 0.14f else 0.34f),
+                        Color.White.copy(alpha = if (dark) 0.035f else 0.08f),
+                        Color.Transparent,
+                        Color.Black.copy(alpha = if (dark) 0.12f else 0.025f)
+                    )
+                )
+            )
+        )
+        Box(
+            Modifier.matchParentSize().background(
+                Brush.linearGradient(
+                    listOf(
+                        accent.copy(alpha = if (dark) 0.12f else 0.055f),
+                        Color.Transparent,
+                        Color.White.copy(alpha = if (dark) 0.035f else 0.12f)
+                    )
+                )
+            )
+        )
         if (dark) {
             Box(
                 Modifier.matchParentSize().background(
                     Brush.radialGradient(
-                        colors = listOf(accent.copy(alpha = 0.13f), Color.Transparent),
+                        colors = listOf(accent.copy(alpha = 0.15f), Color.Transparent),
                         center = Offset(0f, 0f),
-                        radius = 760f
+                        radius = 820f
                     )
                 )
             )
@@ -771,7 +815,15 @@ internal fun GlassPanel(
             Modifier.fillMaxWidth().height(1.dp).align(Alignment.TopCenter)
                 .background(
                     Brush.horizontalGradient(
-                        listOf(Color.Transparent, edge.copy(alpha = if (dark) 0.88f else 0.58f), Color.Transparent)
+                        listOf(Color.Transparent, edge.copy(alpha = if (dark) 0.95f else 0.88f), Color.Transparent)
+                    )
+                )
+        )
+        Box(
+            Modifier.fillMaxWidth().height(1.dp).align(Alignment.BottomCenter)
+                .background(
+                    Brush.horizontalGradient(
+                        listOf(Color.Transparent, accent.copy(alpha = if (dark) 0.20f else 0.10f), Color.Transparent)
                     )
                 )
         )
@@ -780,52 +832,97 @@ internal fun GlassPanel(
 }
 
 @Composable
-private fun AidroidTopBar(onSettings: () -> Unit, onNewChat: () -> Unit) {
+private fun AidroidTopBar(
+    selectedScreen: Screen,
+    onSettings: () -> Unit,
+    onNewChat: () -> Unit
+) {
     GlassPanel(
-        modifier = Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 14.dp, vertical = 8.dp),
-        cornerRadius = 25
+        modifier = Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 13.dp, vertical = 7.dp),
+        cornerRadius = 25,
+        highlighted = selectedScreen == Screen.HOME,
+        shadowElevation = if (selectedScreen == Screen.HOME) 15.dp else 10.dp
     ) {
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 15.dp, vertical = 10.dp),
+            Modifier.fillMaxWidth().padding(horizontal = 15.dp, vertical = 9.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    Modifier.size(43.dp).shadow(10.dp, RoundedCornerShape(15.dp), clip = false)
-                        .clip(RoundedCornerShape(15.dp))
-                        .background(Brush.linearGradient(listOf(Color(0xFFD8C7FF), Violet, Color(0xFF7654C8))))
-                        .border(1.dp, Color.White.copy(alpha = 0.52f), RoundedCornerShape(15.dp)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Image(painter = painterResource(R.mipmap.ic_launcher_foreground), contentDescription = "Aidroid Remaster", modifier = Modifier.size(35.dp))
-                }
-                Spacer(Modifier.width(11.dp))
-                Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                    Text("AIDROID", color = MaterialTheme.colorScheme.onBackground, fontWeight = FontWeight.Black, letterSpacing = 2.2.sp)
-                    Text("REMASTER  /  AI STUDIO", color = MaterialTheme.colorScheme.secondary, style = MaterialTheme.typography.labelSmall, letterSpacing = 1.25.sp)
+            AnimatedContent(
+                targetState = selectedScreen,
+                transitionSpec = {
+                    (fadeIn(tween(170)) + scaleIn(initialScale = 0.96f, animationSpec = tween(190)))
+                        .togetherWith(fadeOut(tween(110)) + scaleOut(targetScale = 0.985f, animationSpec = tween(110)))
+                },
+                label = "top-bar-title"
+            ) { screen ->
+                if (screen == Screen.HOME) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            Modifier.size(43.dp).shadow(12.dp, RoundedCornerShape(15.dp), clip = false)
+                                .clip(RoundedCornerShape(15.dp))
+                                .background(Brush.linearGradient(listOf(Color(0xFFE4D9FF), Violet, Color(0xFF6550B8))))
+                                .border(1.dp, Color.White.copy(alpha = 0.70f), RoundedCornerShape(15.dp)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Image(
+                                painter = painterResource(R.mipmap.ic_launcher_foreground),
+                                contentDescription = "Aidroid Remaster",
+                                modifier = Modifier.size(35.dp)
+                            )
+                        }
+                        Spacer(Modifier.width(11.dp))
+                        Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                            Text(
+                                "AIDROID",
+                                color = MaterialTheme.colorScheme.onBackground,
+                                fontWeight = FontWeight.Black,
+                                letterSpacing = 2.2.sp
+                            )
+                            Text(
+                                "REMASTER  /  AI STUDIO",
+                                color = MaterialTheme.colorScheme.secondary,
+                                style = MaterialTheme.typography.labelSmall,
+                                letterSpacing = 1.25.sp
+                            )
+                        }
+                    }
+                } else {
+                    Text(
+                        screen.label,
+                        color = MaterialTheme.colorScheme.onBackground,
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = (-0.25).sp
+                    )
                 }
             }
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 val buttonShape = CircleShape
                 Box(
-                    Modifier.size(36.dp).clip(buttonShape)
-                        .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.22f))
-                        .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.18f), buttonShape)
+                    Modifier.size(39.dp).clip(buttonShape)
+                        .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.28f))
+                        .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.20f), buttonShape)
                         .pressScaleClickable(onClick = onNewChat),
                     contentAlignment = Alignment.Center
-                ) { Icon(Icons.Filled.Add, "Новый чат", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp)) }
+                ) {
+                    Icon(Icons.Filled.Add, "Новый чат", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(21.dp))
+                }
                 Box(
-                    Modifier.size(36.dp).clip(buttonShape)
-                        .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.22f))
-                        .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.18f), buttonShape)
+                    Modifier.size(39.dp).clip(buttonShape)
+                        .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.28f))
+                        .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.20f), buttonShape)
                         .pressScaleClickable(onClick = onSettings),
                     contentAlignment = Alignment.Center
-                ) { Icon(Icons.Filled.Tune, "Настройки", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(19.dp)) }
+                ) {
+                    Icon(Icons.Filled.Tune, "Настройки", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(19.dp))
+                }
             }
         }
     }
 }
+
 @Composable
 private fun HomeScreen(
     providerManager: ProviderManager,
@@ -978,12 +1075,12 @@ private fun GlowButton(text: String, onClick: () -> Unit) {
     val hovered by interaction.collectIsHoveredAsState()
     val glow by animateDpAsState(
         targetValue = when { pressed -> 27.dp; hovered -> 23.dp; else -> 9.dp },
-        animationSpec = tween(240, easing = FastOutSlowInEasing),
+        animationSpec = spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMediumLow),
         label = "glass-button-glow"
     )
     val scale by animateFloatAsState(
         targetValue = if (pressed) 0.965f else if (hovered) 1.025f else 1f,
-        animationSpec = tween(190),
+        animationSpec = spring(dampingRatio = 0.62f, stiffness = Spring.StiffnessMedium),
         label = "glass-button-scale"
     )
     val shape = RoundedCornerShape(19.dp)
@@ -1022,7 +1119,11 @@ private fun QuickCard(
 ) {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
-    val scale by animateFloatAsState(if (pressed) 0.97f else 1f, tween(180), label = "quick-card-scale")
+    val scale by animateFloatAsState(
+        if (pressed) 0.965f else 1f,
+        spring(dampingRatio = 0.64f, stiffness = Spring.StiffnessMedium),
+        label = "quick-card-scale"
+    )
     GlassPanel(
         modifier = modifier.graphicsLayer { scaleX = scale; scaleY = scale }
             .clickable(interactionSource = interaction, indication = null, onClick = onClick),
@@ -1045,7 +1146,8 @@ private fun AidroidBottomBar(selectedScreen: Screen, onSelect: (Screen) -> Unit)
     val icons = listOf(Icons.Filled.Home, Icons.Filled.Chat, Icons.Filled.SmartToy, Icons.Filled.Storage, Icons.Filled.Settings)
     GlassPanel(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp).navigationBarsPadding().padding(bottom = 7.dp),
-        cornerRadius = 28
+        cornerRadius = 28,
+        shadowElevation = 15.dp
     ) {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 5.dp, vertical = 7.dp),
@@ -1057,16 +1159,33 @@ private fun AidroidBottomBar(selectedScreen: Screen, onSelect: (Screen) -> Unit)
                 val pressed by interaction.collectIsPressedAsState()
                 val hovered by interaction.collectIsHoveredAsState()
                 val scale by animateFloatAsState(
-                    targetValue = if (pressed) 0.91f else if (selected) 1.035f else if (hovered) 1.045f else 1f,
-                    animationSpec = tween(190, easing = FastOutSlowInEasing),
+                    targetValue = if (pressed) 0.90f else if (selected) 1.045f else if (hovered) 1.035f else 1f,
+                    animationSpec = spring(
+                        dampingRatio = if (pressed) 0.72f else 0.68f,
+                        stiffness = Spring.StiffnessMedium
+                    ),
                     label = "nav-scale-${screen.name}"
                 )
                 val iconTint by animateColorAsState(
                     targetValue = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                    animationSpec = tween(240),
+                    animationSpec = tween(210),
                     label = "nav-tint-${screen.name}"
                 )
-                val indicatorAlpha by animateFloatAsState(if (selected) 1f else 0f, tween(220), label = "nav-indicator-${screen.name}")
+                val indicatorAlpha by animateFloatAsState(
+                    targetValue = if (selected) 1f else 0f,
+                    animationSpec = tween(180),
+                    label = "nav-indicator-${screen.name}"
+                )
+                val indicatorScale by animateFloatAsState(
+                    targetValue = if (selected) 1f else 0.78f,
+                    animationSpec = spring(dampingRatio = 0.62f, stiffness = Spring.StiffnessMedium),
+                    label = "nav-indicator-scale-${screen.name}"
+                )
+                val iconLift by animateDpAsState(
+                    targetValue = if (selected) (-1.5).dp else 0.dp,
+                    animationSpec = spring(dampingRatio = 0.70f, stiffness = Spring.StiffnessMedium),
+                    label = "nav-icon-lift-${screen.name}"
+                )
                 Column(
                     Modifier.weight(1f).graphicsLayer { scaleX = scale; scaleY = scale }
                         .clip(RoundedCornerShape(20.dp))
@@ -1076,14 +1195,38 @@ private fun AidroidBottomBar(selectedScreen: Screen, onSelect: (Screen) -> Unit)
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
-                    Box(contentAlignment = Alignment.Center, modifier = Modifier.size(width = 56.dp, height = 34.dp)) {
+                    Box(contentAlignment = Alignment.Center, modifier = Modifier.size(width = 56.dp, height = 35.dp)) {
                         Box(
-                            Modifier.fillMaxSize().graphicsLayer { alpha = indicatorAlpha }
+                            Modifier.fillMaxSize()
+                                .graphicsLayer {
+                                    alpha = indicatorAlpha
+                                    scaleX = indicatorScale
+                                    scaleY = indicatorScale
+                                    shadowElevation = if (selected) 8.dp.toPx() else 0f
+                                }
                                 .clip(CircleShape)
-                                .background(Brush.horizontalGradient(listOf(MaterialTheme.colorScheme.primary.copy(alpha = 0.10f), MaterialTheme.colorScheme.secondary.copy(alpha = 0.18f))))
-                                .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.17f), CircleShape)
+                                .background(
+                                    Brush.horizontalGradient(
+                                        listOf(
+                                            MaterialTheme.colorScheme.primary.copy(alpha = 0.17f),
+                                            MaterialTheme.colorScheme.secondary.copy(alpha = 0.18f),
+                                            MaterialTheme.colorScheme.primary.copy(alpha = 0.13f)
+                                        )
+                                    )
+                                )
+                                .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.22f), CircleShape)
                         )
-                        Icon(icons[index], contentDescription = screen.label, tint = iconTint, modifier = Modifier.size(22.dp))
+                        Icon(
+                            icons[index],
+                            contentDescription = screen.label,
+                            tint = iconTint,
+                            modifier = Modifier.size(22.dp).offset(y = iconLift)
+                                .graphicsLayer {
+                                    val iconScale = if (selected) 1.07f else 1f
+                                    scaleX = iconScale
+                                    scaleY = iconScale
+                                }
+                        )
                     }
                     Text(
                         screen.label,
@@ -1098,6 +1241,7 @@ private fun AidroidBottomBar(selectedScreen: Screen, onSelect: (Screen) -> Unit)
         }
     }
 }
+
 @Composable
 private fun ChatWorkspace(
     repository: ChatRepository,
