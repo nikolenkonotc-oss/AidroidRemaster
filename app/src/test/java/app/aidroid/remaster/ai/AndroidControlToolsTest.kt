@@ -27,6 +27,50 @@ class AndroidControlToolsTest {
     }
 
     @Test
+    fun appLauncherToolsAreExposedOnlyWhenEnabled() {
+        val tools = AndroidControlTools.definitions(setOf("android_app_launcher"))
+
+        assertEquals(listOf("android_list_apps", "android_open_app"), tools.map { it.name })
+    }
+
+    @Test
+    fun appSearchMatchesNameOrPackageCaseInsensitivelyAndDeduplicates() {
+        val apps = listOf(
+            LaunchableApp("YouTube", "com.google.android.youtube"),
+            LaunchableApp("Maps", "com.google.android.maps"),
+            LaunchableApp("YouTube duplicate", "com.google.android.youtube"),
+            LaunchableApp("Browser", "org.example.browser")
+        )
+
+        assertEquals(
+            listOf("Browser", "Maps", "YouTube"),
+            filterLaunchableApps(apps, "").map { it.label }
+        )
+        assertEquals(
+            listOf("YouTube"),
+            filterLaunchableApps(apps, "YOUTUBE").map { it.label }
+        )
+        assertEquals(
+            listOf("Browser"),
+            filterLaunchableApps(apps, "ORG.EXAMPLE").map { it.label }
+        )
+    }
+
+    @Test
+    fun appLaunchCanOnlyUseTheAndroidAutonomyAllowlist() {
+        val action = AgentExternalAction(
+            id = "test",
+            chatId = 7L,
+            type = AgentActionType.ANDROID_CONTROL,
+            title = "Open app",
+            subject = "launch_app",
+            body = "com.example.app"
+        )
+
+        assertTrue(AndroidControlTools.isEligibleForAutonomousExecution(action))
+    }
+
+    @Test
     fun openingSettingsCreatesAnActionForAnAllowedSection() {
         val result = AndroidControlTools.prepare(
             "android_open_settings",
