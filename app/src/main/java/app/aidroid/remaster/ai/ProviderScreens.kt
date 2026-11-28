@@ -543,12 +543,12 @@ fun AgentWorkspaceScreen(manager: ProviderManager) {
                 )
                 ToolPreferenceRow(
                     title = "Постоянное разрешение на управление",
-                    description = "Разрешить агенту выполнять выбранные низкорисковые действия без повторного окна подтверждения, включая запуск приложения только по явной команде. Можно отозвать здесь в любой момент.",
+                    description = "Разрешить агенту выполнять выбранные системные действия без повторного окна подтверждения. Можно отозвать здесь в любой момент.",
                     checked = preferences.androidAutonomyEnabled,
                     onChecked = { update(preferences.copy(androidAutonomyEnabled = it)) }
                 )
                 Text(
-                    "Разрешение действует только внутри Aidroid и не даёт root-доступ. Android всё равно сам запросит специальные разрешения, если они нужны.",
+                    "Разрешение действует только внутри Aidroid и не даёт root-доступ. Запуск приложения по прямой команде не требует этого переключателя. Android всё равно сам запросит специальные разрешения, если они нужны.",
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     style = MaterialTheme.typography.bodySmall
                 )
