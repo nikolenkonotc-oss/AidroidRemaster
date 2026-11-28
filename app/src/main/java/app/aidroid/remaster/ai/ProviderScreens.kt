@@ -561,8 +561,8 @@ fun AgentWorkspaceScreen(manager: ProviderManager) {
                 )
                 Divider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.18f))
                 ToolPreferenceRow(
-                    title = "Поиск и запуск приложений",
-                    description = "Находит приложения с ярлыком запуска и открывает выбранное по точному package name. Не читает их данные и не меняет разрешения.",
+                    title = "Поиск и управление приложениями",
+                    description = "Находит приложения с ярлыком запуска, открывает их и ведёт на штатную страницу Android для разрешений, уведомлений, хранилища и батареи. Настройки меняет только пользователь.",
                     checked = "android_app_launcher" in preferences.enabledTools,
                     onChecked = { toggleTool("android_app_launcher", it) }
                 )
