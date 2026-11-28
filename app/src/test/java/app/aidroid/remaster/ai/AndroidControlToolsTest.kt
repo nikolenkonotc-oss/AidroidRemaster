@@ -94,6 +94,16 @@ class AndroidControlToolsTest {
     }
 
     @Test
+    fun resolvesAppNamesWithSpacesHyphensAndUnderscores() {
+        val app = LaunchableApp("ChatGPT", "com.openai.chatgpt")
+
+        assertEquals(app, resolveLaunchableApp(listOf(app), "Chat GPT"))
+        assertEquals(app, resolveLaunchableApp(listOf(app), "chat-gpt"))
+        assertEquals(app, resolveLaunchableApp(listOf(app), "CHAT_GPT"))
+        assertEquals(listOf(app), filterLaunchableApps(listOf(app), "chat gpt"))
+    }
+
+    @Test
     fun resolvesCommonRussianAppAliases() {
         val app = LaunchableApp("YouTube", "com.google.android.youtube")
         assertEquals(app, resolveLaunchableApp(listOf(app), "ютуб"))

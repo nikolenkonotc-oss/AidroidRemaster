@@ -40,16 +40,23 @@ private fun appSearchTerms(app: LaunchableApp): List<String> =
         .map(::normalizeAppSearchText)
         .filter(String::isNotBlank)
 
+private fun compactAppSearchText(value: String): String =
+    normalizeAppSearchText(value).filterNot(Char::isWhitespace)
+
 internal fun filterLaunchableApps(
     apps: List<LaunchableApp>,
     query: String
 ): List<LaunchableApp> {
     val normalizedQuery = normalizeAppSearchText(query)
+    val compactQuery = compactAppSearchText(query)
     return apps
         .distinctBy { it.packageName }
         .filter { app ->
             normalizedQuery.isBlank() ||
-                appSearchTerms(app).any { it.contains(normalizedQuery) }
+                appSearchTerms(app).any { term ->
+                    term.contains(normalizedQuery) ||
+                        compactAppSearchText(term).contains(compactQuery)
+                }
         }
         .sortedWith(compareBy<LaunchableApp> { normalizeAppSearchText(it.label) }.thenBy { it.packageName })
 }
@@ -62,13 +69,18 @@ internal fun resolveLaunchableApp(
     require(normalizedQuery.isNotBlank()) { "Укажи название приложения, которое нужно открыть." }
     require(normalizedQuery.length <= 100) { "Название приложения слишком длинное." }
 
+    val compactQuery = compactAppSearchText(query)
     val uniqueApps = apps.distinctBy { it.packageName }
     val ranked = uniqueApps.mapNotNull { app ->
         val terms = appSearchTerms(app)
+        val compactTerms = terms.map(::compactAppSearchText)
         val rank = when {
             terms.any { it == normalizedQuery } -> 0
-            terms.any { it.startsWith(normalizedQuery) } -> 1
-            terms.any { it.contains(normalizedQuery) } -> 2
+            compactTerms.any { it == compactQuery } -> 1
+            terms.any { it.startsWith(normalizedQuery) } -> 2
+            compactTerms.any { it.startsWith(compactQuery) } -> 3
+            terms.any { it.contains(normalizedQuery) } -> 4
+            compactTerms.any { it.contains(compactQuery) } -> 5
             else -> null
         }
         rank?.let { app to it }

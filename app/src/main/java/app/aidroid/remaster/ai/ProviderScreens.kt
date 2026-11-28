@@ -50,9 +50,16 @@ fun ProviderModelsScreen(manager: ProviderManager) {
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(
+                "ЦЕНТР ПОДКЛЮЧЕНИЙ",
+                color = MaterialTheme.colorScheme.secondary,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 1.4.sp
+            )
             Text("Модели и провайдеры", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
             Text(
-                "Подключай облачные API, собственные endpoint-ы и локальные AI-серверы.",
+                "Управляй облачными API, собственными endpoint-ами и локальными AI-серверами.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -66,6 +73,41 @@ fun ProviderModelsScreen(manager: ProviderManager) {
                     color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold)
                 Text("Для своего сервера укажи базовый URL и точный ID модели. API-ключи хранятся отдельно в Android Keystore.",
                     color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            "${providers.size} подключений",
+                            color = MaterialTheme.colorScheme.onSurface,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            if (activeId == null) "Активная модель не выбрана"
+                            else providers.firstOrNull { it.id == activeId }?.model ?: "Активное подключение недоступно",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.labelSmall,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Surface(
+                        color = if (activeId != null) MaterialTheme.colorScheme.primary.copy(alpha = 0.13f)
+                        else MaterialTheme.colorScheme.surfaceVariant,
+                        shape = RoundedCornerShape(50)
+                    ) {
+                        Text(
+                            if (activeId != null) "ВЫБРАНО" else "НЕ ВЫБРАНО",
+                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
+                            color = if (activeId != null) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
             }
         }
 

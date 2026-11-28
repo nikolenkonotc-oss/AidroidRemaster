@@ -393,6 +393,7 @@ private fun AidroidApp(
                     ) { screen ->
                         when (screen) {
                             Screen.HOME -> HomeScreen(
+                                providerManager = providerManager,
                                 onOpenChats = { selectedScreen = Screen.CHAT; selectedChatId = null },
                                 onOpenModels = { selectedScreen = Screen.MODELS }
                             )
@@ -715,7 +716,7 @@ internal fun GlassPanel(
     content: @Composable BoxScope.() -> Unit
 ) {
     val dark = MaterialTheme.colorScheme.background.red < 0.2f
-    val targetShadow = shadowElevation ?: if (dark) 24.dp else 10.dp
+    val targetShadow = shadowElevation ?: if (dark) 16.dp else 7.dp
     val animatedShadow by animateDpAsState(
         targetValue = targetShadow,
         animationSpec = tween(320, easing = FastOutSlowInEasing),
@@ -737,7 +738,7 @@ internal fun GlassPanel(
             Color(0xFFF0ECF8)
         )
     }
-    val edge = if (dark) Color.White.copy(alpha = 0.22f) else Color(0xFFD7D2E2)
+    val edge = if (dark) Color.White.copy(alpha = 0.16f) else Color(0xFFD7D2E2)
     Box(
         modifier = modifier
             .shadow(panelShadow, shape, clip = false)
@@ -826,64 +827,147 @@ private fun AidroidTopBar(onSettings: () -> Unit, onNewChat: () -> Unit) {
     }
 }
 @Composable
-private fun HomeScreen(onOpenChats: () -> Unit, onOpenModels: () -> Unit) {
+private fun HomeScreen(
+    providerManager: ProviderManager,
+    onOpenChats: () -> Unit,
+    onOpenModels: () -> Unit
+) {
     val dark = MaterialTheme.colorScheme.background.red < 0.2f
+    val activeProvider = remember(providerManager) { providerManager.activeProvider() }
+    val providerCount = remember(providerManager) { providerManager.providers().size }
     val shimmerTransition = rememberInfiniteTransition(label = "hero-sheen")
     val shimmer by shimmerTransition.animateFloat(
         initialValue = -0.8f,
         targetValue = 1.4f,
-        animationSpec = infiniteRepeatable(tween(7200, easing = FastOutSlowInEasing), RepeatMode.Restart),
+        animationSpec = infiniteRepeatable(tween(9000, easing = FastOutSlowInEasing), RepeatMode.Reverse),
         label = "hero-sheen-offset"
     )
+    val heroText = if (dark) Color(0xFFF9F6FF) else Color(0xFF241A38)
+    val heroMuted = if (dark) Color(0xFFD8D0E8) else Color(0xFF625873)
+    val heroAccent = if (dark) Color(0xFF91E5E8) else Color(0xFF7652C7)
+
     LazyColumn(
         Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 14.dp, bottom = 24.dp),
+        contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 14.dp, bottom = 28.dp),
         verticalArrangement = Arrangement.spacedBy(17.dp)
     ) {
         item {
             Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                Text("ТВОЁ AI-ПРОСТРАНСТВО", color = MaterialTheme.colorScheme.secondary, style = MaterialTheme.typography.labelMedium, letterSpacing = 2.1.sp)
-                Text("Твой AI.\nТвои правила.", color = MaterialTheme.colorScheme.onBackground, style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold, lineHeight = 41.sp)
-                Text("Модели, диалоги и инструменты — в едином пространстве, под твоим контролем.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+                Text(
+                    "PERSONAL AI WORKSPACE",
+                    color = MaterialTheme.colorScheme.secondary,
+                    style = MaterialTheme.typography.labelMedium,
+                    letterSpacing = 1.8.sp
+                )
+                Text(
+                    "Твой AI. Твои правила.",
+                    color = MaterialTheme.colorScheme.onBackground,
+                    style = MaterialTheme.typography.headlineLarge,
+                    fontWeight = FontWeight.Bold,
+                    lineHeight = 39.sp
+                )
+                Text(
+                    "Модели, диалоги и инструменты — в одном управляемом пространстве.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodyMedium
+                )
             }
         }
         item {
-            val heroText = if (dark) Color(0xFFF9F6FF) else Color(0xFF241A38)
-            val heroMuted = if (dark) Color(0xFFD8D0E8) else Color(0xFF625873)
-            val heroAccent = if (dark) Color(0xFF91E5E8) else Color(0xFF7652C7)
-            GlassPanel(modifier = Modifier.fillMaxWidth(), cornerRadius = 31, highlighted = true) {
+            GlassPanel(modifier = Modifier.fillMaxWidth(), cornerRadius = 30, highlighted = true) {
                 Box(Modifier.fillMaxWidth()) {
                     Box(
-                        Modifier.size(190.dp).align(Alignment.TopEnd).graphicsLayer { rotationZ = shimmer * 16f }
+                        Modifier.size(190.dp).align(Alignment.TopEnd)
+                            .graphicsLayer { rotationZ = shimmer * 14f }
                             .background(
                                 Brush.radialGradient(
-                                    listOf(if (dark) Color(0xFF9E7AF4).copy(alpha = 0.30f) else Color(0xFF8F77C9).copy(alpha = 0.12f), Color.Transparent),
+                                    listOf(
+                                        if (dark) Color(0xFF9E7AF4).copy(alpha = 0.27f)
+                                        else Color(0xFF8F77C9).copy(alpha = 0.11f),
+                                        Color.Transparent
+                                    ),
                                     radius = 260f
-                                ), CircleShape
+                                ),
+                                CircleShape
                             )
                     )
-                    Column(Modifier.fillMaxWidth().padding(21.dp), verticalArrangement = Arrangement.spacedBy(13.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(
+                        Modifier.fillMaxWidth().padding(21.dp),
+                        verticalArrangement = Arrangement.spacedBy(13.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
                             Box(Modifier.size(8.dp).background(heroAccent, CircleShape))
-                            Text("СИСТЕМА ГОТОВА", color = heroAccent, style = MaterialTheme.typography.labelMedium, letterSpacing = 1.5.sp)
+                            Text(
+                                if (activeProvider != null) "МОДЕЛЬ ВЫБРАНА" else "МОДЕЛЬ НЕ ВЫБРАНА",
+                                color = heroAccent,
+                                style = MaterialTheme.typography.labelMedium,
+                                letterSpacing = 1.15.sp
+                            )
                             Spacer(Modifier.weight(1f))
-                            Text("●  LOCAL FIRST", color = heroMuted, style = MaterialTheme.typography.labelSmall, letterSpacing = 1.sp)
+                            Text(
+                                "$providerCount ПОДКЛЮЧ.",
+                                color = heroMuted,
+                                style = MaterialTheme.typography.labelSmall,
+                                letterSpacing = 0.7.sp
+                            )
                         }
-                        Text("Продолжим\nразговор?", color = heroText, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, lineHeight = 34.sp)
-                        Text("Твои диалоги сохраняются локально и остаются под твоим контролем.", color = heroMuted)
-                        GlowButton("Открыть чаты", onOpenChats)
+                        Text(
+                            if (activeProvider != null) activeProvider.name else "Начни с подключения модели",
+                            color = heroText,
+                            style = MaterialTheme.typography.headlineMedium,
+                            fontWeight = FontWeight.Bold,
+                            lineHeight = 34.sp,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            if (activeProvider != null) {
+                                "Модель: ${activeProvider.model}. Можно продолжить в чате или изменить подключение."
+                            } else {
+                                "Добавь провайдера и выбери активную модель — после этого можно будет общаться с ИИ."
+                            },
+                            color = heroMuted,
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                        GlowButton(
+                            text = if (activeProvider != null) "Открыть чаты" else "Настроить модель",
+                            onClick = if (activeProvider != null) onOpenChats else onOpenModels
+                        )
                     }
                 }
             }
         }
         item {
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                QuickCard(Modifier.weight(1f), Icons.Filled.Chat, "Мои чаты", "История и отдельные контексты", onOpenChats)
-                QuickCard(Modifier.weight(1f), Icons.Filled.Storage, "Модели", "Провайдеры и локальный AI", onOpenModels)
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                QuickCard(
+                    Modifier.weight(1f).heightIn(min = 148.dp),
+                    Icons.Filled.Chat,
+                    "Мои чаты",
+                    "История и отдельные контексты",
+                    onOpenChats
+                )
+                QuickCard(
+                    Modifier.weight(1f).heightIn(min = 148.dp),
+                    Icons.Filled.Storage,
+                    "Модели",
+                    if (providerCount == 0) "Подключить первого провайдера"
+                    else "$providerCount сохранённых подключений",
+                    onOpenModels
+                )
             }
         }
         item {
-            InfoCard(Icons.Filled.Security, "Приватность прежде всего", "История диалогов хранится на устройстве. Внешняя передача данных пока не включена.")
+            InfoCard(
+                Icons.Filled.Security,
+                "Контроль данных",
+                "Чаты и вложения хранятся на устройстве. После входа через Google текстовая история и профиль могут синхронизироваться через Firebase."
+            )
         }
     }
 }
@@ -1004,7 +1088,7 @@ private fun AidroidBottomBar(selectedScreen: Screen, onSelect: (Screen) -> Unit)
                     Text(
                         screen.label,
                         color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontSize = 9.5.sp,
+                        fontSize = 10.5.sp,
                         fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                         maxLines = 1,
                         softWrap = false
@@ -3293,7 +3377,7 @@ private fun SettingsScreen(
             "Локальное хранение",
             "Чаты доступны офлайн в Room. После входа через Google текстовая история и профиль синхронизируются через Firebase; файлы вложений пока остаются на устройстве."
         )
-        InfoCard(Icons.Filled.Info, "О приложении", "Aidroid Remaster · 0.2.0-alpha.10 · Aurora Glass")
+        InfoCard(Icons.Filled.Info, "О приложении", "Aidroid Remaster · ${BuildConfig.VERSION_NAME} · Aurora UI")
     }
 }
 @Composable
