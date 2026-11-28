@@ -832,9 +832,12 @@ private fun LiquidGlassPanel(
             )
             optics(
                 GlassOptics(
+                    // A restrained 10dp blur keeps shapes/text behind the dock
+                    // recognisable while still giving a genuine frosted-glass look.
                     refractionStrength = 0f,
                     refractionHeightFraction = 0f,
-                    refractionDisplacement = 0.dp
+                    refractionDisplacement = 0.dp,
+                    blurRadius = 10.dp
                 )
             )
             specularIntensity(0f)
@@ -846,18 +849,21 @@ private fun LiquidGlassPanel(
     Box(
         modifier = modifier
             .shadow(shadowElevation, shape, clip = false)
+            // Clip the host layer and the effect output. Haze's default
+            // expandLayerBounds=true creates a rectangular render spill around
+            // rounded glass surfaces; it is unnecessary with refraction disabled.
+            .clip(shape)
             .hazeGlass(
-                input = HazeInput.Backdrop(hazeState),
+                input = HazeInput.Sources(hazeState),
                 style = glassStyle,
+                expandLayerBounds = false,
                 interactionSource = interactionSource,
                 interactionTransformTarget = GlassTransformTarget.MaterialOnly,
                 interactionTransformPivot = GlassTransformPivot.Pointer,
                 interactionReducedMotionPolicy = GlassReducedMotionPolicy.System
             )
-            .border(1.dp, edgeColor, shape)
-            // Clip after hazeGlass too: its backdrop layer must never paint
-            // a rectangular patch outside the rounded capsule.
             .clip(shape)
+            .border(1.dp, edgeColor.copy(alpha = 0.72f), shape)
     ) {
         content()
     }
