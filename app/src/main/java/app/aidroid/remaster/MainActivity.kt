@@ -1366,6 +1366,32 @@ private fun AidroidBottomBar(
                             }
                         }
                 ) {
+                    Box(
+                        Modifier.offset { IntOffset(indicatorLeftPx.roundToInt(), 0) }
+                            .width(tabWidth - 6.dp)
+                            .height(58.dp)
+                            .align(Alignment.CenterStart)
+                            .graphicsLayer {
+                                scaleX = indicatorScaleX
+                                scaleY = indicatorScaleY
+                                translationY = if (thumbPressed) -2.dp.toPx() else 0f
+                            }
+                            .clip(RoundedCornerShape(20.dp))
+                            .background(
+                                Brush.linearGradient(
+                                    listOf(
+                                        MaterialTheme.colorScheme.primary.copy(alpha = 0.15f),
+                                        MaterialTheme.colorScheme.secondary.copy(alpha = 0.075f),
+                                        Color.White.copy(alpha = 0.018f)
+                                    )
+                                )
+                            )
+                            .border(
+                                0.8.dp,
+                                MaterialTheme.colorScheme.primary.copy(alpha = 0.13f),
+                                RoundedCornerShape(20.dp)
+                            )
+                    )
                     Row(
                         Modifier.fillMaxSize(),
                         verticalAlignment = Alignment.CenterVertically
@@ -1419,33 +1445,6 @@ private fun AidroidBottomBar(
                             }
                         }
                     }
-
-                    Box(
-                        Modifier.offset { IntOffset(indicatorLeftPx.roundToInt(), 0) }
-                            .width(tabWidth - 6.dp)
-                            .height(58.dp)
-                            .align(Alignment.CenterStart)
-                            .graphicsLayer {
-                                scaleX = indicatorScaleX
-                                scaleY = indicatorScaleY
-                                translationY = if (thumbPressed) -2.dp.toPx() else 0f
-                            }
-                            .clip(RoundedCornerShape(20.dp))
-                            .background(
-                                Brush.linearGradient(
-                                    listOf(
-                                        MaterialTheme.colorScheme.primary.copy(alpha = 0.15f),
-                                        MaterialTheme.colorScheme.secondary.copy(alpha = 0.075f),
-                                        Color.White.copy(alpha = 0.018f)
-                                    )
-                                )
-                            )
-                            .border(
-                                0.8.dp,
-                                MaterialTheme.colorScheme.primary.copy(alpha = 0.13f),
-                                RoundedCornerShape(20.dp)
-                            )
-                    )
                 }
             }
         }
