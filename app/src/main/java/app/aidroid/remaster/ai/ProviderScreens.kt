@@ -181,6 +181,7 @@ private fun ProviderEditorDialog(
     var loading by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
     var models by remember { mutableStateOf<List<AvailableModel>>(emptyList()) }
+    var modelSearch by remember { mutableStateOf("") }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -286,11 +287,31 @@ private fun ProviderEditorDialog(
                     Text("Проверить соединение и загрузить модели")
                 }
                 if (models.isNotEmpty()) {
-                    Text("Доступные модели", fontWeight = FontWeight.SemiBold)
-                    models.take(12).forEach { available ->
-                        TextButton(onClick = { model = available.id }, modifier = Modifier.fillMaxWidth()) {
-                            Text(available.id, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            if (model == available.id) Icon(Icons.Filled.Check, null, tint = MaterialTheme.colorScheme.primary)
+                    Text("Доступные модели · ${models.size}", fontWeight = FontWeight.SemiBold)
+                    OutlinedTextField(
+                        value = modelSearch,
+                        onValueChange = { modelSearch = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        label = { Text("Поиск модели") },
+                        placeholder = { Text("Название или ID") }
+                    )
+                    val filteredModels = models.filter { it.id.contains(modelSearch.trim(), ignoreCase = true) }
+                    Text(
+                        if (modelSearch.isBlank()) "Показаны все модели. Прокручивай список ниже."
+                        else "Найдено: ${filteredModels.size} из ${models.size}",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.labelSmall
+                    )
+                    if (filteredModels.isEmpty()) {
+                        Text("Совпадений нет. Измени поисковый запрос.", color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.bodySmall)
+                    } else {
+                        filteredModels.forEach { available ->
+                            TextButton(onClick = { model = available.id }, modifier = Modifier.fillMaxWidth()) {
+                                Text(available.id, modifier = Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                if (model == available.id) Icon(Icons.Filled.Check, null, tint = MaterialTheme.colorScheme.primary)
+                            }
                         }
                     }
                 }
