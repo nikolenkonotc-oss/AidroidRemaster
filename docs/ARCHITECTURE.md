@@ -11,6 +11,7 @@ Aidroid Remaster is a personal-first Android agent with a local-first privacy po
 - ai/SecureCredentialStore.kt: API-key encryption with AES-GCM and Android Keystore.
 - ai/ProviderHttpClient.kt: adapters for OpenAI Responses, OpenAI-compatible Chat Completions, Anthropic Messages, Gemini generateContent and Ollama model discovery.
 - ai/AgentRunner.kt: conversation context assembly, sequential per-chat turns, bounded tool-call loop and assistant-message persistence.
+- ai/AndroidControlTools.kt: allow-listed settings changes, display/audio controls, launchable-app discovery and confirmed app launch.
 - ai/BuiltInTools.kt: allow-listed arithmetic and device-local date/time tools.
 - ai/ProviderScreens.kt: Aurora-themed provider and agent settings screens.
 
