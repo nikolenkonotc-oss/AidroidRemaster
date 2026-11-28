@@ -543,7 +543,7 @@ fun AgentWorkspaceScreen(manager: ProviderManager) {
                 )
                 ToolPreferenceRow(
                     title = "Постоянное разрешение на управление",
-                    description = "Разрешить агенту самостоятельно выполнять перечисленные ниже низкорисковые действия без отдельного окна каждый раз. Можно отозвать здесь в любой момент.",
+                    description = "Разрешить агенту выполнять выбранные низкорисковые действия без повторного окна подтверждения, включая запуск приложения только по явной команде. Можно отозвать здесь в любой момент.",
                     checked = preferences.androidAutonomyEnabled,
                     onChecked = { update(preferences.copy(androidAutonomyEnabled = it)) }
                 )
@@ -558,6 +558,13 @@ fun AgentWorkspaceScreen(manager: ProviderManager) {
                     description = "Модель, Android, батарея, яркость, тайм-аут, автоповорот и уровни громкости",
                     checked = "android_device_status" in preferences.enabledTools,
                     onChecked = { toggleTool("android_device_status", it) }
+                )
+                Divider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.18f))
+                ToolPreferenceRow(
+                    title = "Поиск и запуск приложений",
+                    description = "Находит приложения с ярлыком запуска и открывает выбранное по точному package name. Не читает их данные и не меняет разрешения.",
+                    checked = "android_app_launcher" in preferences.enabledTools,
+                    onChecked = { toggleTool("android_app_launcher", it) }
                 )
                 Divider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.18f))
                 ToolPreferenceRow(
