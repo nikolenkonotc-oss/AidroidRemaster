@@ -156,6 +156,13 @@ import java.util.Locale
 import java.net.HttpURLConnection
 import java.net.URL
 import kotlinx.coroutines.launch
+import dev.chrisbanes.haze.HazeFeatureFlags
+import dev.chrisbanes.haze.HazeInput
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.glass.GlassStyle
+import dev.chrisbanes.haze.glass.hazeGlass
+import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.rememberHazeState
 
 private const val MESSAGE_PRESS_SHRINK_DP = 3f
 
@@ -190,6 +197,7 @@ private val MIGRATION_2_3 = object : Migration(2, 3) {
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        HazeFeatureFlags.isPlatformBackdropEnabled = true
         val database = Room.databaseBuilder(
             applicationContext,
             AidroidDatabase::class.java,
@@ -213,6 +221,7 @@ private fun AidroidApp(
     agentTaskScope: CoroutineScope
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
+    val hazeState = rememberHazeState()
 
     // Termux requests RUN_COMMAND from the tool coroutine. Keep the system
     // permission launcher at the app root so navigation cannot dispose it.
@@ -355,7 +364,7 @@ private fun AidroidApp(
 
     MaterialTheme(colorScheme = scheme) {
         Box(Modifier.fillMaxSize().background(scheme.background)) {
-            AuroraBackdrop(darkTheme)
+            AuroraBackdrop(darkTheme, hazeState)
             val pendingAction by agentRunner.pendingAction.collectAsState()
             Scaffold(
                 containerColor = Color.Transparent,
@@ -363,6 +372,7 @@ private fun AidroidApp(
                 topBar = {
                     AidroidTopBar(
                         selectedScreen = selectedScreen,
+                        hazeState = hazeState,
                         onSettings = { selectedScreen = Screen.SETTINGS },
                         onNewChat = {
                             selectedScreen = Screen.CHAT
@@ -371,7 +381,7 @@ private fun AidroidApp(
                     )
                 },
                 bottomBar = {
-                    AidroidBottomBar(selectedScreen = selectedScreen, onSelect = { selectedScreen = it })
+                    AidroidBottomBar(selectedScreen = selectedScreen, hazeState = hazeState, onSelect = { selectedScreen = it })
                 }
             ) { padding ->
                 Box(Modifier.fillMaxSize().padding(padding)) {
@@ -380,25 +390,14 @@ private fun AidroidApp(
                         targetState = selectedScreen,
                         transitionSpec = {
                             (slideInHorizontally(
-                                initialOffsetX = { fullWidth -> fullWidth / 15 },
-                                animationSpec = spring(
-                                    dampingRatio = 0.88f,
-                                    stiffness = Spring.StiffnessMediumLow
-                                )
-                            ) + fadeIn(tween(210, easing = FastOutSlowInEasing)) +
-                                scaleIn(
-                                    initialScale = 0.972f,
-                                    animationSpec = spring(
-                                        dampingRatio = 0.86f,
-                                        stiffness = Spring.StiffnessMediumLow
-                                    )
-                                ))
+                                initialOffsetX = { fullWidth -> fullWidth / 34 },
+                                animationSpec = tween(270, easing = FastOutSlowInEasing)
+                            ) + fadeIn(tween(210, delayMillis = 18, easing = FastOutSlowInEasing)))
                                 .togetherWith(
                                     slideOutHorizontally(
-                                        targetOffsetX = { fullWidth -> -fullWidth / 26 },
-                                        animationSpec = tween(165, easing = FastOutSlowInEasing)
-                                    ) + fadeOut(tween(135, easing = FastOutSlowInEasing)) +
-                                        scaleOut(targetScale = 0.988f, animationSpec = tween(165))
+                                        targetOffsetX = { fullWidth -> -fullWidth / 42 },
+                                        animationSpec = tween(220, easing = FastOutSlowInEasing)
+                                    ) + fadeOut(tween(150, easing = FastOutSlowInEasing))
                                 )
                         },
                         label = "main-screen"
@@ -426,26 +425,25 @@ private fun AidroidApp(
                                     transitionSpec = {
                                         if (targetState) {
                                             (slideInHorizontally(
-                                                initialOffsetX = { fullWidth -> fullWidth / 10 },
-                                                animationSpec = tween(260, easing = FastOutSlowInEasing)
-                                            ) + fadeIn(tween(260, easing = FastOutSlowInEasing)) +
-                                                scaleIn(initialScale = 0.985f, animationSpec = tween(260, easing = FastOutSlowInEasing)))
+                                                initialOffsetX = { fullWidth -> fullWidth / 32 },
+                                                animationSpec = tween(270, easing = FastOutSlowInEasing)
+                                            ) + fadeIn(tween(210, easing = FastOutSlowInEasing)))
                                                 .togetherWith(
                                                     slideOutHorizontally(
-                                                        targetOffsetX = { fullWidth -> -fullWidth / 18 },
-                                                        animationSpec = tween(170, easing = FastOutSlowInEasing)
-                                                    ) + fadeOut(tween(170, easing = FastOutSlowInEasing))
+                                                        targetOffsetX = { fullWidth -> -fullWidth / 38 },
+                                                        animationSpec = tween(220, easing = FastOutSlowInEasing)
+                                                    ) + fadeOut(tween(150, easing = FastOutSlowInEasing))
                                                 )
                                         } else {
                                             (slideInHorizontally(
-                                                initialOffsetX = { fullWidth -> -fullWidth / 18 },
-                                                animationSpec = tween(240, easing = FastOutSlowInEasing)
-                                            ) + fadeIn(tween(240, easing = FastOutSlowInEasing)))
+                                                initialOffsetX = { fullWidth -> -fullWidth / 38 },
+                                                animationSpec = tween(270, easing = FastOutSlowInEasing)
+                                            ) + fadeIn(tween(210, easing = FastOutSlowInEasing)))
                                                 .togetherWith(
                                                     slideOutHorizontally(
-                                                        targetOffsetX = { fullWidth -> fullWidth / 10 },
-                                                        animationSpec = tween(170, easing = FastOutSlowInEasing)
-                                                    ) + fadeOut(tween(170, easing = FastOutSlowInEasing))
+                                                        targetOffsetX = { fullWidth -> fullWidth / 32 },
+                                                        animationSpec = tween(220, easing = FastOutSlowInEasing)
+                                                    ) + fadeOut(tween(150, easing = FastOutSlowInEasing))
                                                 )
                                         }
                                     },
@@ -670,26 +668,13 @@ private fun AgentActionApprovalDialog(
 }
 
 @Composable
-private fun AuroraBackdrop(dark: Boolean) {
-    val transition = rememberInfiniteTransition(label = "aurora-glass")
-    val phase by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(18000, easing = FastOutSlowInEasing), RepeatMode.Reverse),
-        label = "aurora-phase"
-    )
-    val drift by transition.animateFloat(
-        initialValue = 1f,
-        targetValue = 0f,
-        animationSpec = infiniteRepeatable(tween(24000, easing = FastOutSlowInEasing), RepeatMode.Reverse),
-        label = "aurora-drift"
-    )
+private fun AuroraBackdrop(dark: Boolean, hazeState: HazeState) {
     val base = if (dark) Color(0xFF090914) else Color(0xFFF4F2FB)
     val violet = if (dark) Color(0xFF7351C7) else Color(0xFFB7A0F0)
     val aqua = if (dark) Color(0xFF176B79) else Color(0xFFC9B9F4)
     val rose = if (dark) Color(0xFF633E7B) else Color(0xFFE3C9EF)
 
-    Canvas(Modifier.fillMaxSize().background(base)) {
+    Canvas(Modifier.fillMaxSize().hazeSource(hazeState).background(base)) {
         val w = size.width
         val h = size.height
         drawRect(
@@ -703,23 +688,23 @@ private fun AuroraBackdrop(dark: Boolean) {
         drawCircle(
             brush = Brush.radialGradient(listOf(violet.copy(alpha = if (dark) 0.38f else 0.085f), Color.Transparent)),
             radius = size.minDimension * 0.78f,
-            center = Offset(w * (0.12f + phase * 0.34f), h * (0.12f + drift * 0.08f))
+            center = Offset(w * 0.20f, h * 0.14f)
         )
         drawCircle(
             brush = Brush.radialGradient(listOf(aqua.copy(alpha = if (dark) 0.28f else 0.095f), Color.Transparent)),
             radius = size.minDimension * 0.72f,
-            center = Offset(w * (0.92f - phase * 0.28f), h * (0.67f - drift * 0.12f))
+            center = Offset(w * 0.84f, h * 0.69f)
         )
         drawCircle(
             brush = Brush.radialGradient(listOf(rose.copy(alpha = if (dark) 0.20f else 0.075f), Color.Transparent)),
             radius = size.minDimension * 0.60f,
-            center = Offset(w * (0.58f - phase * 0.12f), h * (0.94f - drift * 0.18f))
+            center = Offset(w * 0.56f, h * 0.91f)
         )
         drawOval(
             brush = Brush.radialGradient(
                 listOf(Color.White.copy(alpha = if (dark) 0.045f else 0.14f), Color.Transparent)
             ),
-            topLeft = Offset(w * (0.08f + phase * 0.10f), h * (0.38f + drift * 0.08f)),
+            topLeft = Offset(w * 0.12f, h * 0.42f),
             size = Size(w * 0.82f, h * 0.34f)
         )
     }
@@ -793,96 +778,56 @@ internal fun GlassPanel(
 
 @Composable
 private fun LiquidGlassPanel(
+    hazeState: HazeState,
     modifier: Modifier = Modifier,
     cornerRadius: Int = 26,
     highlighted: Boolean = false,
+    clear: Boolean = false,
     shadowElevation: androidx.compose.ui.unit.Dp = 14.dp,
     content: @Composable BoxScope.() -> Unit
 ) {
     val dark = MaterialTheme.colorScheme.background.red < 0.2f
     val shape = RoundedCornerShape(cornerRadius.dp)
-    val accent = MaterialTheme.colorScheme.primary
-    val glassColors = if (dark) {
-        listOf(
-            if (highlighted) Color(0xFF51446F).copy(alpha = 0.66f) else Color(0xFF34435B).copy(alpha = 0.58f),
-            Color(0xFF1D2B40).copy(alpha = 0.64f),
-            Color(0xFF1A3542).copy(alpha = 0.58f)
-        )
+    val backdropColor = if (dark) Color(0xFF171A2A).copy(alpha = 0.16f) else Color.White.copy(alpha = 0.12f)
+    val tintColor = if (dark) {
+        Color(0xFFBBA8FF).copy(alpha = if (highlighted) 0.11f else 0.075f)
     } else {
-        listOf(
-            Color.White.copy(alpha = 0.70f),
-            Color(0xFFF7F9FF).copy(alpha = 0.64f),
-            Color(0xFFEAF1FA).copy(alpha = 0.62f)
-        )
+        Color(0xFFF1EDFF).copy(alpha = if (highlighted) 0.21f else 0.15f)
     }
-    val edge = if (dark) Color.White.copy(alpha = 0.30f) else Color.White.copy(alpha = 0.92f)
+    val edgeColor = if (dark) Color.White.copy(alpha = 0.34f) else Color.White.copy(alpha = 0.86f)
+    val baseStyle = if (clear) GlassStyle.clear else GlassStyle.regular
+    val glassStyle = remember(dark, highlighted, clear, shape) {
+        baseStyle.then {
+            backgroundColor(backdropColor)
+            tint(tintColor)
+            shape(shape)
+            specularIntensity(if (highlighted) 0.84f else 0.72f)
+            ambientResponse(0.38f)
+            edgeSoftness(8.dp)
+            chromaticAberrationStrength(if (clear) 0.10f else 0.055f)
+        }
+    }
 
     Box(
         modifier = modifier
             .shadow(shadowElevation, shape, clip = false)
+            .hazeGlass(
+                input = HazeInput.Backdrop(hazeState),
+                style = glassStyle
+            )
             .clip(shape)
-            .background(Brush.linearGradient(glassColors))
             .border(
                 1.dp,
                 Brush.linearGradient(
                     listOf(
-                        edge,
-                        accent.copy(alpha = if (dark) 0.32f else 0.18f),
-                        edge.copy(alpha = if (dark) 0.62f else 0.78f)
+                        edgeColor,
+                        MaterialTheme.colorScheme.primary.copy(alpha = if (dark) 0.28f else 0.16f),
+                        edgeColor.copy(alpha = if (dark) 0.58f else 0.72f)
                     )
                 ),
                 shape
             )
     ) {
-        // Layered sheen and colored light simulate the moving optical depth of glass.
-        Box(
-            Modifier.matchParentSize().background(
-                Brush.verticalGradient(
-                    listOf(
-                        Color.White.copy(alpha = if (dark) 0.18f else 0.42f),
-                        Color.White.copy(alpha = if (dark) 0.04f else 0.10f),
-                        Color.Transparent,
-                        Color.Black.copy(alpha = if (dark) 0.13f else 0.025f)
-                    )
-                )
-            )
-        )
-        Box(
-            Modifier.matchParentSize().background(
-                Brush.linearGradient(
-                    listOf(
-                        accent.copy(alpha = if (dark) 0.14f else 0.065f),
-                        Color.Transparent,
-                        Color.White.copy(alpha = if (dark) 0.045f else 0.14f)
-                    )
-                )
-            )
-        )
-        Box(
-            Modifier.matchParentSize().background(
-                Brush.radialGradient(
-                    colors = listOf(accent.copy(alpha = if (dark) 0.18f else 0.075f), Color.Transparent),
-                    center = Offset(0f, 0f),
-                    radius = 900f
-                )
-            )
-        )
-        Box(
-            Modifier.fillMaxWidth().height(1.dp).align(Alignment.TopCenter)
-                .background(
-                    Brush.horizontalGradient(
-                        listOf(Color.Transparent, edge.copy(alpha = 0.98f), Color.Transparent)
-                    )
-                )
-        )
-        Box(
-            Modifier.fillMaxWidth().height(1.dp).align(Alignment.BottomCenter)
-                .background(
-                    Brush.horizontalGradient(
-                        listOf(Color.Transparent, accent.copy(alpha = if (dark) 0.26f else 0.12f), Color.Transparent)
-                    )
-                )
-        )
         content()
     }
 }
@@ -890,10 +835,12 @@ private fun LiquidGlassPanel(
 @Composable
 private fun AidroidTopBar(
     selectedScreen: Screen,
+    hazeState: HazeState,
     onSettings: () -> Unit,
     onNewChat: () -> Unit
 ) {
     LiquidGlassPanel(
+        hazeState = hazeState,
         modifier = Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 13.dp, vertical = 7.dp),
         cornerRadius = 25,
         highlighted = selectedScreen == Screen.HOME,
@@ -907,8 +854,10 @@ private fun AidroidTopBar(
             AnimatedContent(
                 targetState = selectedScreen,
                 transitionSpec = {
-                    (fadeIn(tween(170)) + scaleIn(initialScale = 0.96f, animationSpec = tween(190)))
-                        .togetherWith(fadeOut(tween(110)) + scaleOut(targetScale = 0.985f, animationSpec = tween(110)))
+                    (fadeIn(tween(150)) + slideInHorizontally(
+                        initialOffsetX = { it / 24 },
+                        animationSpec = tween(190, easing = FastOutSlowInEasing)
+                    )).togetherWith(fadeOut(tween(110)))
                 },
                 label = "top-bar-title"
             ) { screen ->
@@ -988,13 +937,6 @@ private fun HomeScreen(
     val dark = MaterialTheme.colorScheme.background.red < 0.2f
     val activeProvider = remember(providerManager) { providerManager.activeProvider() }
     val providerCount = remember(providerManager) { providerManager.providers().size }
-    val shimmerTransition = rememberInfiniteTransition(label = "hero-sheen")
-    val shimmer by shimmerTransition.animateFloat(
-        initialValue = -0.8f,
-        targetValue = 1.4f,
-        animationSpec = infiniteRepeatable(tween(9000, easing = FastOutSlowInEasing), RepeatMode.Reverse),
-        label = "hero-sheen-offset"
-    )
     val heroText = if (dark) Color(0xFFF9F6FF) else Color(0xFF241A38)
     val heroMuted = if (dark) Color(0xFFD8D0E8) else Color(0xFF625873)
     val heroAccent = if (dark) Color(0xFF91E5E8) else Color(0xFF7652C7)
@@ -1031,7 +973,7 @@ private fun HomeScreen(
                 Box(Modifier.fillMaxWidth()) {
                     Box(
                         Modifier.size(190.dp).align(Alignment.TopEnd)
-                            .graphicsLayer { rotationZ = shimmer * 14f }
+                            .graphicsLayer { rotationZ = -8f }
                             .background(
                                 Brush.radialGradient(
                                     listOf(
@@ -1198,11 +1140,17 @@ private fun QuickCard(
     }
 }
 @Composable
-private fun AidroidBottomBar(selectedScreen: Screen, onSelect: (Screen) -> Unit) {
+private fun AidroidBottomBar(
+    selectedScreen: Screen,
+    hazeState: HazeState,
+    onSelect: (Screen) -> Unit
+) {
     val icons = listOf(Icons.Filled.Home, Icons.Filled.Chat, Icons.Filled.SmartToy, Icons.Filled.Storage, Icons.Filled.Settings)
     LiquidGlassPanel(
+        hazeState = hazeState,
         modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp).navigationBarsPadding().padding(bottom = 7.dp),
         cornerRadius = 28,
+        clear = true,
         shadowElevation = 15.dp
     ) {
         Row(
@@ -1213,39 +1161,26 @@ private fun AidroidBottomBar(selectedScreen: Screen, onSelect: (Screen) -> Unit)
                 val selected = selectedScreen == screen
                 val interaction = remember { MutableInteractionSource() }
                 val pressed by interaction.collectIsPressedAsState()
-                val hovered by interaction.collectIsHoveredAsState()
                 val scale by animateFloatAsState(
-                    targetValue = if (pressed) 0.90f else if (selected) 1.045f else if (hovered) 1.035f else 1f,
-                    animationSpec = spring(
-                        dampingRatio = if (pressed) 0.72f else 0.68f,
-                        stiffness = Spring.StiffnessMedium
-                    ),
-                    label = "nav-scale-${screen.name}"
+                    targetValue = if (pressed) 0.94f else 1f,
+                    animationSpec = tween(125, easing = FastOutSlowInEasing),
+                    label = "nav-press-${screen.name}"
                 )
                 val iconTint by animateColorAsState(
                     targetValue = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                    animationSpec = tween(210),
+                    animationSpec = tween(170, easing = FastOutSlowInEasing),
                     label = "nav-tint-${screen.name}"
                 )
                 val indicatorAlpha by animateFloatAsState(
                     targetValue = if (selected) 1f else 0f,
-                    animationSpec = tween(180),
+                    animationSpec = tween(170, easing = FastOutSlowInEasing),
                     label = "nav-indicator-${screen.name}"
                 )
-                val indicatorScale by animateFloatAsState(
-                    targetValue = if (selected) 1f else 0.78f,
-                    animationSpec = spring(dampingRatio = 0.62f, stiffness = Spring.StiffnessMedium),
-                    label = "nav-indicator-scale-${screen.name}"
-                )
-                val iconLift by animateDpAsState(
-                    targetValue = if (selected) (-1.5).dp else 0.dp,
-                    animationSpec = spring(dampingRatio = 0.70f, stiffness = Spring.StiffnessMedium),
-                    label = "nav-icon-lift-${screen.name}"
-                )
+
                 Column(
-                    Modifier.weight(1f).graphicsLayer { scaleX = scale; scaleY = scale }
+                    Modifier.weight(1f)
+                        .graphicsLayer { scaleX = scale; scaleY = scale }
                         .clip(RoundedCornerShape(20.dp))
-                        .hoverable(interaction)
                         .clickable(interactionSource = interaction, indication = null) { onSelect(screen) }
                         .padding(vertical = 3.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -1254,34 +1189,24 @@ private fun AidroidBottomBar(selectedScreen: Screen, onSelect: (Screen) -> Unit)
                     Box(contentAlignment = Alignment.Center, modifier = Modifier.size(width = 56.dp, height = 35.dp)) {
                         Box(
                             Modifier.fillMaxSize()
-                                .graphicsLayer {
-                                    alpha = indicatorAlpha
-                                    scaleX = indicatorScale
-                                    scaleY = indicatorScale
-                                    shadowElevation = if (selected) 8.dp.toPx() else 0f
-                                }
+                                .graphicsLayer { alpha = indicatorAlpha }
                                 .clip(CircleShape)
                                 .background(
                                     Brush.horizontalGradient(
                                         listOf(
-                                            MaterialTheme.colorScheme.primary.copy(alpha = 0.17f),
+                                            MaterialTheme.colorScheme.primary.copy(alpha = 0.18f),
                                             MaterialTheme.colorScheme.secondary.copy(alpha = 0.18f),
-                                            MaterialTheme.colorScheme.primary.copy(alpha = 0.13f)
+                                            MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
                                         )
                                     )
                                 )
-                                .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.22f), CircleShape)
+                                .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.24f), CircleShape)
                         )
                         Icon(
                             icons[index],
                             contentDescription = screen.label,
                             tint = iconTint,
-                            modifier = Modifier.size(22.dp).offset(y = iconLift)
-                                .graphicsLayer {
-                                    val iconScale = if (selected) 1.07f else 1f
-                                    scaleX = iconScale
-                                    scaleY = iconScale
-                                }
+                            modifier = Modifier.size(22.dp)
                         )
                     }
                     Text(
