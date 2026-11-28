@@ -173,7 +173,7 @@ private val Violet = Color(0xFF9270F5)
 private val VioletBright = Color(0xFFB69AFF)
 private val Cyan = Color(0xFF77DCEB)
 
-private private enum class UiLanguage {
+private enum class UiLanguage {
     RU, EN;
     fun text(ru: String, en: String): String = if (this == RU) ru else en
 }
