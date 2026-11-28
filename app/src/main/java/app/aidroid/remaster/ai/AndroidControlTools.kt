@@ -87,10 +87,10 @@ internal fun resolveLaunchableApp(
 
 internal fun hasExplicitAppLaunchIntent(message: String): Boolean {
     val text = normalizeAppSearchText(message)
-    if (Regex("""\b(не|don t|do not|never)\s+(открывай|открыть|запускай|запускать|open|launch|start)\b""")
+    if (Regex("""(?<![\p{L}\p{N}])(не|don t|do not|never)\s+(открывай|открыть|запускай|запускать|open|launch|start)(?![\p{L}\p{N}])""")
             .containsMatchIn(text)
     ) return false
-    return Regex("""\b(открой|открыть|откройте|запусти|запустить|запустите|зайди в|перейди в|open|launch|start)\b""")
+    return Regex("""(?<![\p{L}\p{N}])(открой|открыть|откройте|запусти|запустить|запустите|зайди в|перейди в|open|launch|start)(?![\p{L}\p{N}])""")
         .containsMatchIn(text)
 }
 
@@ -379,7 +379,7 @@ object AndroidControlTools {
             matches.take(MAX_APP_RESULTS).forEach { app ->
                 append("- ").append(app.label).append(" | package_name=").append(app.packageName).append('\n')
             }
-            append("Для запуска используй android_open_app с точным package_name из списка.")
+            append("Для запуска передай название приложения или его package_name в параметр app инструмента android_open_app.")
         }
     }
 

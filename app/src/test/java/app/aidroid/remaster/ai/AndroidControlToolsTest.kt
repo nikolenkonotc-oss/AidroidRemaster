@@ -119,6 +119,8 @@ class AndroidControlToolsTest {
         assertTrue(hasExplicitAppLaunchIntent("Open Telegram"))
         assertFalse(hasExplicitAppLaunchIntent("Расскажи, что такое YouTube"))
         assertFalse(hasExplicitAppLaunchIntent("Не открывай YouTube"))
+        assertFalse(hasExplicitAppLaunchIntent("Don't open YouTube"))
+        assertTrue(hasExplicitAppLaunchIntent("Пожалуйста, открой мне YouTube!"))
     }
 
     @Test
