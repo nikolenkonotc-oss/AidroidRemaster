@@ -14,8 +14,8 @@ android {
         applicationId = "app.aidroid.remaster"
         minSdk = 31
         targetSdk = 36
-        versionCode = 12
-        versionName = "0.2.0-alpha.12"
+        versionCode = 13
+        versionName = "0.2.0-alpha.13"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables.useSupportLibrary = true
