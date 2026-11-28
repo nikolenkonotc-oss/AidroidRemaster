@@ -30,7 +30,10 @@ class AndroidControlToolsTest {
     fun appLauncherToolsAreExposedOnlyWhenEnabled() {
         val tools = AndroidControlTools.definitions(setOf("android_app_launcher"))
 
-        assertEquals(listOf("android_list_apps", "android_open_app"), tools.map { it.name })
+        assertEquals(
+            listOf("android_list_apps", "android_open_app", "android_open_app_settings"),
+            tools.map { it.name }
+        )
     }
 
     @Test
@@ -64,6 +67,20 @@ class AndroidControlToolsTest {
             type = AgentActionType.ANDROID_CONTROL,
             title = "Open app",
             subject = "launch_app",
+            body = "com.example.app"
+        )
+
+        assertTrue(AndroidControlTools.isEligibleForAutonomousExecution(action))
+    }
+
+    @Test
+    fun appSettingsShortcutIsIncludedInTheLowRiskAndroidAutonomyAllowlist() {
+        val action = AgentExternalAction(
+            id = "test",
+            chatId = 7L,
+            type = AgentActionType.ANDROID_CONTROL,
+            title = "Open app settings",
+            subject = "open_app_settings",
             body = "com.example.app"
         )
 
