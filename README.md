@@ -63,6 +63,11 @@ The debug build uses the `.debug` application ID suffix, so it can be installed 
 7. Memory layers with user review and control — planned.
 8. On-device llama.cpp / GGUF inference — planned; current local support connects to a local Ollama or llama.cpp HTTP server.
 
+
+## AI-agent context
+
+- [AGENTS.md](AGENTS.md) — instructions automatically discoverable by Codex and other coding agents.
+- [docs/PROJECT_CONTEXT.md](docs/PROJECT_CONTEXT.md) — current product, architecture, provider, agent, privacy, safety, build and roadmap reference.
 ## License
 
 Apache License 2.0. See [LICENSE](LICENSE).
