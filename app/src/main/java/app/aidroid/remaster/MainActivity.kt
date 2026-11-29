@@ -364,12 +364,12 @@ private fun AidroidApp(
             onPrimary = Color(0xFF21183C),
             secondary = Color(0xFF8DE7E0),
             background = Color(0xFF090D17),
-            surface = Color(0xFF151C2B),
-            surfaceVariant = Color(0xFF222D40),
+            surface = Color(0xFF182132),
+            surfaceVariant = Color(0xFF28354A),
             onBackground = Color(0xFFF7F8FF),
             onSurface = Color(0xFFF7F8FF),
             onSurfaceVariant = Color(0xFFB9C1D3),
-            primaryContainer = Color(0xFF34314F),
+            primaryContainer = Color(0xFF393653),
             onPrimaryContainer = Color(0xFFF0EBFF)
         )
     } else {
@@ -424,174 +424,196 @@ private fun AidroidApp(
                         // the page scrolls, instead of only tinting Aurora.
                         .hazeSource(hazeState)
                 ) {
-                    key(selectedScreen) {
-                        AnimatedVisibility(
-                            visible = true,
-                            modifier = Modifier.fillMaxSize(),
-                            enter = fadeIn(tween(155, easing = FastOutSlowInEasing)) +
-                                slideInHorizontally(
-                                    initialOffsetX = { width -> width / 60 },
-                                    animationSpec = tween(155, easing = FastOutSlowInEasing)
-                                ),
-                            exit = ExitTransition.None,
-                            label = "main-screen"
-                        ) {
-                            when (selectedScreen) {
-                            Screen.HOME -> HomeScreen(
-                                language = uiLanguage,
-                                providerManager = providerManager,
-                                onOpenChats = { selectedScreen = Screen.CHAT; selectedChatId = null },
-                                onOpenModels = { selectedScreen = Screen.MODELS }
-                            )
-                            Screen.CHAT -> ChatWorkspace(
-                                language = uiLanguage,
-                                repository = repository,
-                                agentRunner = agentRunner,
-                                agentTaskScope = agentTaskScope,
-                                chatLists = chatLists,
-                                selectedChatId = selectedChatId,
-                                onSelectChat = { selectedChatId = it },
-                                onBackToChats = { selectedChatId = null }
-                            )
-                            Screen.AGENT -> AgentWorkspaceScreen(providerManager)
-                            Screen.MODELS -> ProviderModelsScreen(providerManager)
-                            Screen.SETTINGS -> {
-                                AnimatedContent(
-                                    targetState = accountPageOpen,
-                                    transitionSpec = {
-                                        if (targetState) {
-                                            (slideInHorizontally(
-                                                initialOffsetX = { fullWidth -> fullWidth / 32 },
-                                                animationSpec = tween(270, easing = FastOutSlowInEasing)
-                                            ) + fadeIn(tween(210, easing = FastOutSlowInEasing)))
-                                                .togetherWith(
-                                                    slideOutHorizontally(
-                                                        targetOffsetX = { fullWidth -> -fullWidth / 38 },
-                                                        animationSpec = tween(220, easing = FastOutSlowInEasing)
-                                                    ) + fadeOut(tween(150, easing = FastOutSlowInEasing))
-                                                )
-                                        } else {
-                                            (slideInHorizontally(
-                                                initialOffsetX = { fullWidth -> -fullWidth / 38 },
-                                                animationSpec = tween(270, easing = FastOutSlowInEasing)
-                                            ) + fadeIn(tween(210, easing = FastOutSlowInEasing)))
-                                                .togetherWith(
-                                                    slideOutHorizontally(
-                                                        targetOffsetX = { fullWidth -> fullWidth / 32 },
-                                                        animationSpec = tween(220, easing = FastOutSlowInEasing)
-                                                    ) + fadeOut(tween(150, easing = FastOutSlowInEasing))
-                                                )
-                                        }
-                                    },
-                                    label = "settings-account-navigation"
-                                ) { showAccountPage ->
-                                    if (showAccountPage) {
-                                        AccountScreen(
-                                            profile = accountProfile,
-                                            googleLoading = googleSignInLoading,
-                                            googleReady = googleAuthClient.isConfigured && cloudSync.isConfigured,
-                                            syncLoading = syncLoading,
-                                            syncStatus = syncStatus,
-                                            errorMessage = accountError,
-                                            onSyncNow = {
-                                                coroutineScope.launch {
-                                                    syncLoading = true
-                                                    syncStatus = null
-                                                    try {
-                                                        accountProfile = cloudSync.syncProfile(accountProfile)
-                                                        repository.syncNow()
-                                                        syncStatus = "Синхронизация завершена"
-                                                    } catch (error: Exception) {
-                                                        syncStatus = error.message ?: "Не удалось синхронизировать данные."
-                                                    } finally {
-                                                        syncLoading = false
-                                                    }
-                                                }
-                                            },
-                                            onBack = {
-                                                accountPageOpen = false
-                                                accountError = null
-                                            },
-                                            onProfileChange = { accountProfile = it },
-                                            onLocalContinue = {
-                                                accountProfile = accountProfile.copy(
-                                                    accountType = "local",
-                                                    displayName = accountProfile.displayName.ifBlank { "Пользователь" },
-                                                    username = accountProfile.username.ifBlank { "user" }
-                                                )
-                                                accountError = null
-                                                syncStatus = null
-                                            },
-                                            onGoogleSignIn = {
-                                                val activity = context.findActivity()
-                                                if (activity == null) {
-                                                    accountError = "Не удалось открыть окно входа. Перезапусти приложение и попробуй снова."
-                                                } else {
-                                                    coroutineScope.launch {
-                                                        googleSignInLoading = true
-                                                        accountError = null
-                                                        try {
-                                                            val google = googleAuthClient.signIn(activity)
-                                                            val cloudAccount = cloudSync.signInWithGoogle(google.idToken)
-                                                            val remoteProfile = cloudSync.loadProfile()
-                                                            val signedInProfile = remoteProfile?.copy(
-                                                                accountType = "google",
-                                                                email = cloudAccount.email.ifBlank { google.email },
-                                                                googlePhotoUrl = cloudAccount.photoUrl ?: google.photoUrl.orEmpty()
-                                                            ) ?: accountProfile.copy(
-                                                                accountType = "google",
-                                                                displayName = accountProfile.displayName.ifBlank { google.displayName },
-                                                                username = accountProfile.username.ifBlank {
-                                                                    google.email.substringBefore("@").replace(Regex("[^A-Za-z0-9_]"), "")
-                                                                },
-                                                                email = cloudAccount.email.ifBlank { google.email },
-                                                                googlePhotoUrl = cloudAccount.photoUrl ?: google.photoUrl.orEmpty()
-                                                            )
-                                                            cloudProfileWritesEnabled = true
-                                                            accountProfile = cloudSync.syncProfile(signedInProfile)
-                                                            repository.syncNow()
-                                                            syncStatus = "Google подключён · синхронизация завершена"
-                                                        } catch (cancelled: CancellationException) {
-                                                            throw cancelled
-                                                        } catch (error: Exception) {
-                                                            accountError = error.message ?: "Не удалось выполнить вход через Google."
-                                                        } finally {
-                                                            googleSignInLoading = false
-                                                        }
-                                                    }
-                                                }
-                                            },
-                                            onSignOut = {
-                                                coroutineScope.launch {
-                                                    if (accountProfile.accountType == "google") {
-                                                        cloudSync.signOut()
-                                                        try {
-                                                            googleAuthClient.signOut()
-                                                        } catch (error: Exception) {
-                                                            accountError = "Не удалось очистить выбор Google: ${error.message ?: "ошибка"}"
-                                                        }
-                                                    }
-                                                    accountStore.clear()
-                                                    accountProfile = AccountProfile()
-                                                    syncStatus = null
-                                                    accountError = null
-                                                }
-                                            }
-                                        )
+                    AnimatedContent(
+                        targetState = selectedScreen,
+                        modifier = Modifier.fillMaxSize(),
+                        transitionSpec = {
+                            val movingForward = targetState.ordinal >= initialState.ordinal
+                            val enterOffset: (Int) -> Int = { width ->
+                                if (movingForward) width / 34 else -width / 34
+                            }
+                            val exitOffset: (Int) -> Int = { width ->
+                                if (movingForward) -width / 46 else width / 46
+                            }
+                            (
+                                fadeIn(tween(190, easing = FastOutSlowInEasing)) +
+                                    slideInHorizontally(
+                                        initialOffsetX = enterOffset,
+                                        animationSpec = tween(225, easing = FastOutSlowInEasing)
+                                    ) +
+                                    scaleIn(
+                                        initialScale = 0.986f,
+                                        animationSpec = tween(225, easing = FastOutSlowInEasing)
+                                    )
+                            ).togetherWith(
+                                fadeOut(tween(145, easing = FastOutSlowInEasing)) +
+                                    slideOutHorizontally(
+                                        targetOffsetX = exitOffset,
+                                        animationSpec = tween(185, easing = FastOutSlowInEasing)
+                                    ) +
+                                    scaleOut(
+                                        targetScale = 0.994f,
+                                        animationSpec = tween(185, easing = FastOutSlowInEasing)
+                                    )
+                            ).using(SizeTransform(clip = false))
+                        },
+                        label = "main-screen-transition"
+                    ) { screen ->
+                        when (screen) {
+                        Screen.HOME -> HomeScreen(
+                            language = uiLanguage,
+                            providerManager = providerManager,
+                            onOpenChats = { selectedScreen = Screen.CHAT; selectedChatId = null },
+                            onOpenModels = { selectedScreen = Screen.MODELS }
+                        )
+                        Screen.CHAT -> ChatWorkspace(
+                            language = uiLanguage,
+                            repository = repository,
+                            agentRunner = agentRunner,
+                            agentTaskScope = agentTaskScope,
+                            chatLists = chatLists,
+                            selectedChatId = selectedChatId,
+                            onSelectChat = { selectedChatId = it },
+                            onBackToChats = { selectedChatId = null }
+                        )
+                        Screen.AGENT -> AgentWorkspaceScreen(providerManager)
+                        Screen.MODELS -> ProviderModelsScreen(providerManager)
+                        Screen.SETTINGS -> {
+                            AnimatedContent(
+                                targetState = accountPageOpen,
+                                transitionSpec = {
+                                    if (targetState) {
+                                        (slideInHorizontally(
+                                            initialOffsetX = { fullWidth -> fullWidth / 32 },
+                                            animationSpec = tween(270, easing = FastOutSlowInEasing)
+                                        ) + fadeIn(tween(210, easing = FastOutSlowInEasing)))
+                                            .togetherWith(
+                                                slideOutHorizontally(
+                                                    targetOffsetX = { fullWidth -> -fullWidth / 38 },
+                                                    animationSpec = tween(220, easing = FastOutSlowInEasing)
+                                                ) + fadeOut(tween(150, easing = FastOutSlowInEasing))
+                                            )
                                     } else {
-                                        SettingsScreen(
-                                            darkTheme = darkTheme,
-                                            onThemeChange = { darkTheme = it },
-                                            profile = accountProfile,
-                                            onOpenAccount = {
-                                                accountError = null
-                                                accountPageOpen = true
-                                            }
-                                        )
+                                        (slideInHorizontally(
+                                            initialOffsetX = { fullWidth -> -fullWidth / 38 },
+                                            animationSpec = tween(270, easing = FastOutSlowInEasing)
+                                        ) + fadeIn(tween(210, easing = FastOutSlowInEasing)))
+                                            .togetherWith(
+                                                slideOutHorizontally(
+                                                    targetOffsetX = { fullWidth -> fullWidth / 32 },
+                                                    animationSpec = tween(220, easing = FastOutSlowInEasing)
+                                                ) + fadeOut(tween(150, easing = FastOutSlowInEasing))
+                                            )
                                     }
+                                },
+                                label = "settings-account-navigation"
+                            ) { showAccountPage ->
+                                if (showAccountPage) {
+                                    AccountScreen(
+                                        profile = accountProfile,
+                                        googleLoading = googleSignInLoading,
+                                        googleReady = googleAuthClient.isConfigured && cloudSync.isConfigured,
+                                        syncLoading = syncLoading,
+                                        syncStatus = syncStatus,
+                                        errorMessage = accountError,
+                                        onSyncNow = {
+                                            coroutineScope.launch {
+                                                syncLoading = true
+                                                syncStatus = null
+                                                try {
+                                                    accountProfile = cloudSync.syncProfile(accountProfile)
+                                                    repository.syncNow()
+                                                    syncStatus = "Синхронизация завершена"
+                                                } catch (error: Exception) {
+                                                    syncStatus = error.message ?: "Не удалось синхронизировать данные."
+                                                } finally {
+                                                    syncLoading = false
+                                                }
+                                            }
+                                        },
+                                        onBack = {
+                                            accountPageOpen = false
+                                            accountError = null
+                                        },
+                                        onProfileChange = { accountProfile = it },
+                                        onLocalContinue = {
+                                            accountProfile = accountProfile.copy(
+                                                accountType = "local",
+                                                displayName = accountProfile.displayName.ifBlank { "Пользователь" },
+                                                username = accountProfile.username.ifBlank { "user" }
+                                            )
+                                            accountError = null
+                                            syncStatus = null
+                                        },
+                                        onGoogleSignIn = {
+                                            val activity = context.findActivity()
+                                            if (activity == null) {
+                                                accountError = "Не удалось открыть окно входа. Перезапусти приложение и попробуй снова."
+                                            } else {
+                                                coroutineScope.launch {
+                                                    googleSignInLoading = true
+                                                    accountError = null
+                                                    try {
+                                                        val google = googleAuthClient.signIn(activity)
+                                                        val cloudAccount = cloudSync.signInWithGoogle(google.idToken)
+                                                        val remoteProfile = cloudSync.loadProfile()
+                                                        val signedInProfile = remoteProfile?.copy(
+                                                            accountType = "google",
+                                                            email = cloudAccount.email.ifBlank { google.email },
+                                                            googlePhotoUrl = cloudAccount.photoUrl ?: google.photoUrl.orEmpty()
+                                                        ) ?: accountProfile.copy(
+                                                            accountType = "google",
+                                                            displayName = accountProfile.displayName.ifBlank { google.displayName },
+                                                            username = accountProfile.username.ifBlank {
+                                                                google.email.substringBefore("@").replace(Regex("[^A-Za-z0-9_]"), "")
+                                                            },
+                                                            email = cloudAccount.email.ifBlank { google.email },
+                                                            googlePhotoUrl = cloudAccount.photoUrl ?: google.photoUrl.orEmpty()
+                                                        )
+                                                        cloudProfileWritesEnabled = true
+                                                        accountProfile = cloudSync.syncProfile(signedInProfile)
+                                                        repository.syncNow()
+                                                        syncStatus = "Google подключён · синхронизация завершена"
+                                                    } catch (cancelled: CancellationException) {
+                                                        throw cancelled
+                                                    } catch (error: Exception) {
+                                                        accountError = error.message ?: "Не удалось выполнить вход через Google."
+                                                    } finally {
+                                                        googleSignInLoading = false
+                                                    }
+                                                }
+                                            }
+                                        },
+                                        onSignOut = {
+                                            coroutineScope.launch {
+                                                if (accountProfile.accountType == "google") {
+                                                    cloudSync.signOut()
+                                                    try {
+                                                        googleAuthClient.signOut()
+                                                    } catch (error: Exception) {
+                                                        accountError = "Не удалось очистить выбор Google: ${error.message ?: "ошибка"}"
+                                                    }
+                                                }
+                                                accountStore.clear()
+                                                accountProfile = AccountProfile()
+                                                syncStatus = null
+                                                accountError = null
+                                            }
+                                        }
+                                    )
+                                } else {
+                                    SettingsScreen(
+                                        darkTheme = darkTheme,
+                                        onThemeChange = { darkTheme = it },
+                                        profile = accountProfile,
+                                        onOpenAccount = {
+                                            accountError = null
+                                            accountPageOpen = true
+                                        }
+                                    )
                                 }
                             }
-                            }
+                        }
                         }
                     }
                 }
@@ -768,9 +790,9 @@ internal fun GlassPanel(
     val accent = MaterialTheme.colorScheme.primary
     val panelColors = if (dark) {
         listOf(
-            if (highlighted) Color(0xFF34445D).copy(alpha = 0.49f) else Color(0xFF26364B).copy(alpha = 0.38f),
-            Color(0xFF1B293A).copy(alpha = 0.47f),
-            Color(0xFF142434).copy(alpha = 0.51f)
+            if (highlighted) Color(0xFF394B66).copy(alpha = 0.49f) else Color(0xFF2B3B52).copy(alpha = 0.38f),
+            Color(0xFF203043).copy(alpha = 0.47f),
+            Color(0xFF192A3B).copy(alpha = 0.51f)
         )
     } else {
         listOf(
@@ -779,7 +801,7 @@ internal fun GlassPanel(
             Color(0xFFEAF0F8).copy(alpha = 0.64f)
         )
     }
-    val edge = if (dark) Color.White.copy(alpha = 0.075f) else Color(0xFF74829B).copy(alpha = 0.20f)
+    val edge = if (dark) Color.White.copy(alpha = 0.085f) else Color(0xFF74829B).copy(alpha = 0.20f)
 
     Box(
         modifier = modifier
@@ -828,7 +850,7 @@ private fun LiquidGlassPanel(
             // Sample the actual composables behind the navigation, including
             // scrolling content. Keep the glass clear and translucent.
             tint(
-                if (dark) Color(0xFFB9C3D8).copy(alpha = if (highlighted) 0.035f else 0.022f)
+                if (dark) Color(0xFFB9C3D8).copy(alpha = if (highlighted) 0.045f else 0.03f)
                 else Color.White.copy(alpha = 0.075f)
             )
             optics(
