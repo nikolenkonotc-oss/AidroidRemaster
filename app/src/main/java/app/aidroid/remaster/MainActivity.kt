@@ -1246,6 +1246,7 @@ private fun HomeScreen(
     onOpenModels: () -> Unit
 ) {
     val dark = MaterialTheme.colorScheme.background.red < 0.2f
+    val motion = LocalAuroraMotionState.current
     val activeProvider = remember(providerManager) { providerManager.activeProvider() }
     val providerCount = remember(providerManager) { providerManager.providers().size }
     val heroText = if (dark) Color(0xFFF9F6FF) else Color(0xFF241A38)
@@ -1285,7 +1286,7 @@ private fun HomeScreen(
                     Box(
                         Modifier.size(224.dp).align(Alignment.CenterEnd)
                             .graphicsLayer {
-                                val phase = LocalAuroraMotionState.current.value
+                                val phase = motion.value
                                 rotationZ = -8f + sin(phase * 2f * PI).toFloat() * 3.5f
                                 translationY = cos(phase * 2f * PI).toFloat() * 5.dp.toPx()
                             }
@@ -1304,7 +1305,7 @@ private fun HomeScreen(
                     Box(
                         Modifier.size(126.dp).align(Alignment.CenterEnd).padding(end = 13.dp)
                             .graphicsLayer {
-                                val phase = LocalAuroraMotionState.current.value
+                                val phase = motion.value
                                 rotationZ = -4f + sin(phase * 2f * PI).toFloat() * 2f
                                 translationY = cos(phase * 2f * PI).toFloat() * 3.dp.toPx()
                                 shadowElevation = 22.dp.toPx()
