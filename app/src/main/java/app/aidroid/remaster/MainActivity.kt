@@ -222,12 +222,11 @@ private fun Modifier.auroraEdgeStroke(
         val pearl = if (dark) 0.78f else 0.92f
         // Broad, low-contrast pearl tint. Avoid narrow high-intensity
         // white stops: on rounded glass they read as isolated glowing dots.
+        // No white specular stops: they create isolated bright dots on curved edges.
         val colors = listOf(
-            Color.White.copy(alpha = pearl * 0.22f * intensity),
-            primary.copy(alpha = 0.30f * intensity),
-            Color.White.copy(alpha = pearl * 0.30f * intensity),
-            secondary.copy(alpha = 0.28f * intensity),
-            Color.White.copy(alpha = pearl * 0.20f * intensity)
+            primary.copy(alpha = 0.18f * intensity),
+            secondary.copy(alpha = 0.16f * intensity),
+            primary.copy(alpha = 0.12f * intensity)
         )
         val sweep = Brush.linearGradient(
             colors = colors,
@@ -969,7 +968,7 @@ internal fun GlassPanel(
                     blurRadius = OpticalSizeValue.Fixed(if (highlighted) 24.dp else 20.dp)
                 )
             )
-            specularIntensity(if (highlighted) 0.30f else 0.22f)
+            specularIntensity(0f)
             ambientResponse(0.26f)
             edgeSoftness(12.dp)
         }
@@ -1063,7 +1062,7 @@ private fun LiquidGlassPanel(
                     blurRadius = OpticalSizeValue.Fixed(16.dp)
                 )
             )
-            specularIntensity(if (highlighted) 0.60f else 0.44f)
+            specularIntensity(0f)
             ambientResponse(0.38f)
             edgeSoftness(11.dp)
         }
