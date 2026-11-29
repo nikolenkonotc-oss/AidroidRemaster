@@ -96,6 +96,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.graphicsLayer
@@ -549,6 +550,10 @@ private fun AidroidApp(
                 Box(
                     Modifier.fillMaxSize()
                         .padding(padding)
+                        // Keep the scrolling page strictly inside Scaffold's
+                        // measured content viewport. In particular, animated
+                        // page transitions must never paint beneath the floating dock.
+                        .clipToBounds()
                         // Register live page content as a backdrop source. The
                         // floating glass dock can now blur cards and text while
                         // the page scrolls, instead of only tinting Aurora.
@@ -585,7 +590,7 @@ private fun AidroidApp(
                                         targetScale = 0.994f,
                                         animationSpec = tween(185, easing = FastOutSlowInEasing)
                                     )
-                            ).using(SizeTransform(clip = false))
+                            ).using(SizeTransform(clip = true))
                         },
                         label = "main-screen-transition"
                     ) { screen ->
