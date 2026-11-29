@@ -1272,79 +1272,40 @@ private fun HomeScreen(
         }
         item {
             GlassPanel(modifier = Modifier.fillMaxWidth(), cornerRadius = 32, highlighted = true) {
-                Box(Modifier.fillMaxWidth().heightIn(min = 214.dp)) {
+                Box(Modifier.fillMaxWidth().heightIn(min = 226.dp)) {
                     Box(
-                        Modifier.size(224.dp).align(Alignment.CenterEnd)
+                        Modifier.size(250.dp).align(Alignment.CenterEnd)
                             .graphicsLayer {
                                 val phase = motion.value
-                                rotationZ = -8f + sin(phase * 2f * PI).toFloat() * 3.5f
-                                translationY = cos(phase * 2f * PI).toFloat() * 5.dp.toPx()
+                                rotationZ = -7f + sin(phase * 2f * PI).toFloat() * 3f
+                                translationY = cos(phase * 2f * PI).toFloat() * 6.dp.toPx()
                             }
                             .background(
                                 Brush.radialGradient(
                                     listOf(
-                                        if (dark) Color(0xFF9B6BFF).copy(alpha = 0.38f)
-                                        else Color(0xFF8975D8).copy(alpha = 0.28f),
+                                        if (dark) Color(0xFF9B6BFF).copy(alpha = 0.42f)
+                                        else Color(0xFF8975D8).copy(alpha = 0.34f),
                                         Color.Transparent
                                     ),
-                                    radius = 300f
+                                    radius = 330f
                                 ),
                                 CircleShape
                             )
                     )
-                    Box(
-                        Modifier.size(126.dp).align(Alignment.CenterEnd).padding(end = 13.dp)
-                            .graphicsLayer {
-                                val phase = motion.value
-                                rotationZ = -4f + sin(phase * 2f * PI).toFloat() * 2f
-                                translationY = cos(phase * 2f * PI).toFloat() * 3.dp.toPx()
-                                shadowElevation = 22.dp.toPx()
-                                shape = RoundedCornerShape(34.dp)
-                                clip = true
-                            }
-                            .background(
-                                Brush.linearGradient(
-                                    if (dark) listOf(Color(0xFF4D328F), Color(0xFF211B48), Color(0xFF0E2636))
-                                    else listOf(Color(0xFFE9DFFF), Color(0xFFCAD9F1), Color(0xFFB4E1E4))
-                                ),
-                                RoundedCornerShape(34.dp)
-                            )
-                            .border(
-                                1.4.dp,
-                                Color.White.copy(alpha = if (dark) 0.58f else 0.82f),
-                                RoundedCornerShape(34.dp)
-                            ),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Box(
-                            Modifier.size(96.dp).clip(RoundedCornerShape(28.dp))
-                                .background(
-                                    Brush.radialGradient(
-                                        listOf(
-                                            if (dark) Color(0xFFB18BFF).copy(alpha = 0.55f) else Color(0xFF9B82F0).copy(alpha = 0.36f),
-                                            Color.Transparent
-                                        )
-                                    )
-                                ),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                Icons.Filled.AutoAwesome,
-                                contentDescription = null,
-                                tint = if (dark) Color(0xFFE8D9FF) else Color(0xFF6545CE),
-                                modifier = Modifier.size(66.dp)
-                            )
-                        }
-                    }
                     Column(
-                        Modifier.fillMaxWidth(0.74f).padding(21.dp),
-                        verticalArrangement = Arrangement.spacedBy(13.dp)
+                        Modifier.fillMaxWidth().padding(21.dp),
+                        verticalArrangement = Arrangement.spacedBy(15.dp)
                     ) {
                         Row(
+                            Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Box(Modifier.size(8.dp).background(heroAccent, CircleShape))
+                            Box(
+                                Modifier.size(8.dp)
+                                    .background(heroAccent, CircleShape)
+                                    .shadow(8.dp, CircleShape, ambientColor = heroAccent, spotColor = heroAccent)
+                            )
                             Text(
                                 if (activeProvider != null) language.text("МОДЕЛЬ ВЫБРАНА", "MODEL SELECTED") else language.text("МОДЕЛЬ НЕ ВЫБРАНА", "NO MODEL SELECTED"),
                                 color = heroAccent,
@@ -1359,28 +1320,83 @@ private fun HomeScreen(
                                 letterSpacing = 0.7.sp
                             )
                         }
-                        Text(
-                            if (activeProvider != null) activeProvider.name else language.text("Начни с подключения модели", "Connect a model to get started"),
-                            color = heroText,
-                            style = MaterialTheme.typography.headlineMedium,
-                            fontWeight = FontWeight.Bold,
-                            lineHeight = 34.sp,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            if (activeProvider != null) {
-                                language.text("Модель: ${activeProvider.model}. Можно продолжить в чате или изменить подключение.", "Model: ${activeProvider.model}. Continue in chat or change the connection.")
-                            } else {
-                                language.text("Добавь провайдера и выбери активную модель — после этого можно будет общаться с ИИ.", "Add a provider and choose a model to start chatting with AI.")
-                            },
-                            color = heroMuted,
-                            style = MaterialTheme.typography.bodyMedium
-                        )
-                        GlowButton(
-                            text = if (activeProvider != null) language.text("Открыть чаты", "Open chats") else language.text("Настроить модель", "Set up a model"),
-                            onClick = if (activeProvider != null) onOpenChats else onOpenModels
-                        )
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Column(
+                                Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Text(
+                                    if (activeProvider != null) activeProvider.name else language.text("Начни с подключения модели", "Connect a model to get started"),
+                                    color = heroText,
+                                    style = MaterialTheme.typography.headlineMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    lineHeight = 34.sp,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    if (activeProvider != null) {
+                                        language.text("Модель: ${activeProvider.model}. Можно продолжить в чате или изменить подключение.", "Model: ${activeProvider.model}. Continue in chat or change the connection.")
+                                    } else {
+                                        language.text("Добавь провайдера и выбери активную модель — после этого можно будет общаться с ИИ.", "Add a provider and choose a model to start chatting with AI.")
+                                    },
+                                    color = heroMuted,
+                                    style = MaterialTheme.typography.bodyMedium
+                                )
+                                GlowButton(
+                                    text = if (activeProvider != null) language.text("Открыть чаты", "Open chats") else language.text("Настроить модель", "Set up a model"),
+                                    onClick = if (activeProvider != null) onOpenChats else onOpenModels
+                                )
+                            }
+                            Box(
+                                Modifier.size(112.dp)
+                                    .graphicsLayer {
+                                        val phase = motion.value
+                                        rotationZ = -4f + sin(phase * 2f * PI).toFloat() * 2.2f
+                                        translationY = cos(phase * 2f * PI).toFloat() * 4.dp.toPx()
+                                        shadowElevation = 24.dp.toPx()
+                                        shape = RoundedCornerShape(31.dp)
+                                        clip = true
+                                    }
+                                    .background(
+                                        Brush.linearGradient(
+                                            if (dark) listOf(Color(0xFF59399D), Color(0xFF29204F), Color(0xFF102F42))
+                                            else listOf(Color(0xFFF0E4FF), Color(0xFFD2DDF2), Color(0xFFB7E8E8))
+                                        ),
+                                        RoundedCornerShape(31.dp)
+                                    )
+                                    .border(
+                                        1.5.dp,
+                                        Color.White.copy(alpha = if (dark) 0.70f else 0.90f),
+                                        RoundedCornerShape(31.dp)
+                                    ),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Box(
+                                    Modifier.size(88.dp).clip(RoundedCornerShape(26.dp))
+                                        .background(
+                                            Brush.radialGradient(
+                                                listOf(
+                                                    if (dark) Color(0xFFC09BFF).copy(alpha = 0.64f) else Color(0xFF9B82F0).copy(alpha = 0.42f),
+                                                    Color.Transparent
+                                                )
+                                            )
+                                        ),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        Icons.Filled.AutoAwesome,
+                                        contentDescription = null,
+                                        tint = if (dark) Color(0xFFF1E8FF) else Color(0xFF6041C7),
+                                        modifier = Modifier.size(58.dp)
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }
