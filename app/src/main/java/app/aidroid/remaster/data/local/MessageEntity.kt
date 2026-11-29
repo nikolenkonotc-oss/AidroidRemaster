@@ -20,6 +20,7 @@ import java.util.UUID
     indices = [
         Index("chatId"),
         Index(value = ["chatId", "createdAt"]),
+        Index(value = ["chatId", "deletedAt", "createdAt"]),
         Index(value = ["syncId"], unique = true)
     ]
 )

@@ -26,8 +26,9 @@ jobs:
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '9.3.1'
+
+      - name: Make Gradle Wrapper executable
+        run: chmod +x gradlew
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v4
@@ -70,13 +71,13 @@ jobs:
         run: sdkmanager --channel=3 "platforms;android-37.0" "build-tools;37.0.0"
 
       - name: Unit tests
-        run: gradle :app:testDebugUnitTest
+        run: ./gradlew :app:testDebugUnitTest
 
       - name: Assemble debug APK
-        run: gradle :app:assembleDebug
+        run: ./gradlew :app:assembleDebug
 
       - name: Report debug signing certificate
-        run: gradle :app:signingReport
+        run: ./gradlew :app:signingReport
 
       - name: Upload debug APK
         uses: actions/upload-artifact@v4

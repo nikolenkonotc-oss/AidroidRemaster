@@ -8,9 +8,11 @@ import app.aidroid.remaster.data.attachments.AttachmentStorage
 import app.aidroid.remaster.data.attachments.StoredAttachment
 import app.aidroid.remaster.sync.FirebaseCloudSync
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
@@ -33,11 +35,15 @@ class ChatRepository(
                 // Coalesce rapid local edits into one cloud sync instead of syncing every message.
                 delay(CLOUD_SYNC_DEBOUNCE_MS)
                 while (syncRequests.tryReceive().isSuccess) Unit
-                syncMutex.withLock {
-                    runCatching { cloudSync?.takeIf { it.isSignedIn }?.syncChats(dao) }
-                }
+                syncWithRetry()
             }
         }
+    }
+
+    /** Stops the repository worker when its owning Activity is destroyed. */
+    fun close() {
+        syncRequests.close()
+        syncScope.cancel()
     }
 
     fun activeChats(): Flow<List<ChatEntity>> = dao.observeActiveChats()
@@ -139,11 +145,31 @@ class ChatRepository(
         syncMutex.withLock { cloudSync?.syncChats(dao) }
     }
 
+    private suspend fun syncWithRetry() {
+        val sync = cloudSync?.takeIf { it.isSignedIn } ?: return
+        var backoffMs = INITIAL_RETRY_DELAY_MS
+        repeat(MAX_SYNC_ATTEMPTS) { attempt ->
+            try {
+                syncMutex.withLock { sync.syncChats(dao) }
+                return
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                if (attempt == MAX_SYNC_ATTEMPTS - 1) return
+                delay(backoffMs)
+                backoffMs = (backoffMs * 2).coerceAtMost(MAX_RETRY_DELAY_MS)
+            }
+        }
+    }
+
     private fun requestCloudSync() {
         if (cloudSync?.isSignedIn == true) syncRequests.trySend(Unit)
     }
 
     private companion object {
         const val CLOUD_SYNC_DEBOUNCE_MS = 1_500L
+        const val INITIAL_RETRY_DELAY_MS = 750L
+        const val MAX_RETRY_DELAY_MS = 8_000L
+        const val MAX_SYNC_ATTEMPTS = 3
     }
 }

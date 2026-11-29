@@ -8,7 +8,10 @@ import java.util.UUID
 
 @Entity(
     tableName = "chats",
-    indices = [Index(value = ["syncId"], unique = true)]
+    indices = [
+        Index(value = ["syncId"], unique = true),
+        Index(value = ["deletedAt", "isArchived", "updatedAt"])
+    ]
 )
 data class ChatEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,

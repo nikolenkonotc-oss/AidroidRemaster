@@ -25,6 +25,8 @@ import androidx.core.content.FileProvider
 import androidx.core.content.ContextCompat
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.SystemBarStyle
 import androidx.lifecycle.lifecycleScope
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -44,6 +46,7 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
@@ -148,6 +151,10 @@ import app.aidroid.remaster.data.local.AidroidDatabase
 import app.aidroid.remaster.data.local.ChatEntity
 import app.aidroid.remaster.data.local.MessageEntity
 import app.aidroid.remaster.ui.fixedDimensionScale
+import app.aidroid.remaster.ui.AidroidShapes
+import app.aidroid.remaster.ui.AidroidTypography
+import app.aidroid.remaster.ui.aidroidDarkColorScheme
+import app.aidroid.remaster.ui.aidroidLightColorScheme
 import app.aidroid.remaster.ui.MarkdownMessageBlock
 import app.aidroid.remaster.ui.parseMarkdownMessage
 import kotlinx.coroutines.CancellationException
@@ -220,20 +227,52 @@ private val MIGRATION_2_3 = object : Migration(2, 3) {
     }
 }
 
+private val MIGRATION_3_4 = object : Migration(3, 4) {
+    override fun migrate(database: SupportSQLiteDatabase) {
+        database.execSQL(
+            "CREATE INDEX IF NOT EXISTS index_chats_deletedAt_isArchived_updatedAt " +
+                "ON chats(deletedAt, isArchived, updatedAt)"
+        )
+        database.execSQL(
+            "CREATE INDEX IF NOT EXISTS index_messages_chatId_deletedAt_createdAt " +
+                "ON messages(chatId, deletedAt, createdAt)"
+        )
+    }
+}
+
 class MainActivity : ComponentActivity() {
+    private lateinit var database: AidroidDatabase
+    private lateinit var repository: ChatRepository
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val database = Room.databaseBuilder(
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.auto(
+                android.graphics.Color.TRANSPARENT,
+                android.graphics.Color.TRANSPARENT
+            ),
+            navigationBarStyle = SystemBarStyle.auto(
+                android.graphics.Color.TRANSPARENT,
+                android.graphics.Color.TRANSPARENT
+            )
+        )
+        database = Room.databaseBuilder(
             applicationContext,
             AidroidDatabase::class.java,
             "aidroid-remaster.db"
-        ).addMigrations(MIGRATION_1_2, MIGRATION_2_3).build()
+        ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4).build()
         val attachmentStorage = AttachmentStorage(applicationContext)
         val cloudSync = FirebaseCloudSync(applicationContext)
-        val repository = ChatRepository(database.chatDao(), attachmentStorage, cloudSync)
+        repository = ChatRepository(database.chatDao(), attachmentStorage, cloudSync)
         val providerManager = ProviderManager(applicationContext)
         val agentRunner = AgentRunner(applicationContext, providerManager, database.chatDao(), repository, attachmentStorage)
         setContent { AidroidApp(repository, cloudSync, providerManager, agentRunner, lifecycleScope) }
+    }
+
+    override fun onDestroy() {
+        if (::repository.isInitialized) repository.close()
+        if (::database.isInitialized) database.close()
+        super.onDestroy()
     }
 }
 
@@ -358,41 +397,13 @@ private fun AidroidApp(
         }.collect { value = it }
     }
 
-    val scheme = if (darkTheme) {
-        darkColorScheme(
-            primary = Color(0xFFBBA8FF),
-            onPrimary = Color(0xFF21183C),
-            secondary = Color(0xFF8DE7E0),
-            background = Color(0xFF090D17),
-            surface = Color(0xFF182132),
-            surfaceVariant = Color(0xFF28354A),
-            onBackground = Color(0xFFF7F8FF),
-            onSurface = Color(0xFFF7F8FF),
-            onSurfaceVariant = Color(0xFFB9C1D3),
-            primaryContainer = Color(0xFF393653),
-            onPrimaryContainer = Color(0xFFF0EBFF)
-        )
-    } else {
-        lightColorScheme(
-            primary = Color(0xFF6554C8),
-            onPrimary = Color.White,
-            secondary = Color(0xFF397E91),
-            background = Color(0xFFF2F4FA),
-            surface = Color(0xFFFCFDFF),
-            surfaceVariant = Color(0xFFE8ECF5),
-            onBackground = Color(0xFF1D2434),
-            onSurface = Color(0xFF202638),
-            onSurfaceVariant = Color(0xFF586276),
-            outline = Color(0xFF78839A),
-            outlineVariant = Color(0xFFD7DDE9),
-            primaryContainer = Color(0xFFE8E5FC),
-            onPrimaryContainer = Color(0xFF2B245A),
-            errorContainer = Color(0xFFFFE8EC),
-            onErrorContainer = Color(0xFF5A1728)
-        )
-    }
+    val scheme = if (darkTheme) aidroidDarkColorScheme() else aidroidLightColorScheme()
 
-    MaterialTheme(colorScheme = scheme) {
+    MaterialTheme(
+        colorScheme = scheme,
+        typography = AidroidTypography,
+        shapes = AidroidShapes
+    ) {
         Box(Modifier.fillMaxSize().background(scheme.background)) {
             AuroraBackdrop(darkTheme, hazeState)
             val pendingAction by agentRunner.pendingAction.collectAsState()
@@ -728,40 +739,66 @@ private fun AgentActionApprovalDialog(
 
 @Composable
 private fun AuroraBackdrop(dark: Boolean, hazeState: HazeState) {
-    val base = if (dark) Color(0xFF090914) else Color(0xFFF4F2FB)
-    val violet = if (dark) Color(0xFF7351C7) else Color(0xFFB7A0F0)
-    val aqua = if (dark) Color(0xFF176B79) else Color(0xFFC9B9F4)
-    val rose = if (dark) Color(0xFF633E7B) else Color(0xFFE3C9EF)
+    val auroraTransition = rememberInfiniteTransition(label = "aurora-backdrop-motion")
+    val drift by auroraTransition.animateFloat(
+        initialValue = -1f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(18_000, easing = LinearEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "aurora-drift"
+    )
+    val pulse by auroraTransition.animateFloat(
+        initialValue = 0.94f,
+        targetValue = 1.06f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(11_000, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "aurora-pulse"
+    )
+    val base = if (dark) Color(0xFF050711) else Color(0xFFF1F3FF)
+    val violet = if (dark) Color(0xFF805BFF) else Color(0xFF9B7BFF)
+    val aqua = if (dark) Color(0xFF1DBCC3) else Color(0xFF70D9D1)
+    val rose = if (dark) Color(0xFFB5478A) else Color(0xFFF19AC8)
 
     Canvas(Modifier.fillMaxSize().hazeSource(hazeState).background(base)) {
         val w = size.width
         val h = size.height
         drawRect(
             brush = Brush.linearGradient(
-                colors = if (dark) listOf(Color(0xFF111023), Color(0xFF0A1420), Color(0xFF100D1C))
-                else listOf(Color(0xFFF8F5FF), Color(0xFFF0ECFA), Color(0xFFF6F0FC)),
+                colors = if (dark) listOf(Color(0xFF15132C), Color(0xFF071B2B), Color(0xFF180D24))
+                else listOf(Color(0xFFFFFFFF), Color(0xFFE9F8FF), Color(0xFFFCEBFA)),
                 start = Offset.Zero,
                 end = Offset(w, h)
             )
         )
         drawCircle(
-            brush = Brush.radialGradient(listOf(violet.copy(alpha = if (dark) 0.38f else 0.085f), Color.Transparent)),
-            radius = size.minDimension * 0.78f,
-            center = Offset(w * 0.20f, h * 0.14f)
+            brush = Brush.radialGradient(listOf(violet.copy(alpha = if (dark) 0.56f else 0.22f), Color.Transparent)),
+            radius = size.minDimension * 0.84f * pulse,
+            center = Offset(w * (0.16f + drift * 0.07f), h * (0.13f + drift * 0.035f))
         )
         drawCircle(
-            brush = Brush.radialGradient(listOf(aqua.copy(alpha = if (dark) 0.28f else 0.095f), Color.Transparent)),
-            radius = size.minDimension * 0.72f,
-            center = Offset(w * 0.84f, h * 0.69f)
+            brush = Brush.radialGradient(listOf(aqua.copy(alpha = if (dark) 0.42f else 0.20f), Color.Transparent)),
+            radius = size.minDimension * 0.79f * (2f - pulse),
+            center = Offset(w * (0.90f - drift * 0.08f), h * (0.63f + drift * 0.06f))
         )
         drawCircle(
-            brush = Brush.radialGradient(listOf(rose.copy(alpha = if (dark) 0.20f else 0.075f), Color.Transparent)),
-            radius = size.minDimension * 0.60f,
-            center = Offset(w * 0.56f, h * 0.91f)
+            brush = Brush.radialGradient(listOf(rose.copy(alpha = if (dark) 0.34f else 0.16f), Color.Transparent)),
+            radius = size.minDimension * 0.68f,
+            center = Offset(w * (0.56f + drift * 0.06f), h * (0.90f - drift * 0.04f))
         )
         drawOval(
             brush = Brush.radialGradient(
-                listOf(Color.White.copy(alpha = if (dark) 0.045f else 0.14f), Color.Transparent)
+                listOf(Color.White.copy(alpha = if (dark) 0.10f else 0.26f), Color.Transparent)
+            ),
+            topLeft = Offset(w * (0.24f + drift * 0.04f), h * 0.28f),
+            size = Size(w * 0.72f, h * 0.24f)
+        )
+        drawOval(
+            brush = Brush.radialGradient(
+                listOf(Color.White.copy(alpha = if (dark) 0.07f else 0.18f), Color.Transparent)
             ),
             topLeft = Offset(w * 0.12f, h * 0.42f),
             size = Size(w * 0.82f, h * 0.34f)
@@ -787,41 +824,29 @@ internal fun GlassPanel(
     )
     val panelShadow = if (animateShadow) animatedShadow else targetShadow
     val shape = RoundedCornerShape(cornerRadius.dp)
-    val accent = MaterialTheme.colorScheme.primary
+    val colors = MaterialTheme.colorScheme
     val panelColors = if (dark) {
         listOf(
-            if (highlighted) Color(0xFF394B66).copy(alpha = 0.49f) else Color(0xFF2B3B52).copy(alpha = 0.38f),
-            Color(0xFF203043).copy(alpha = 0.47f),
-            Color(0xFF192A3B).copy(alpha = 0.51f)
+            if (highlighted) colors.primaryContainer.copy(alpha = 0.46f) else colors.surface.copy(alpha = 0.38f),
+            colors.surfaceVariant.copy(alpha = 0.23f),
+            colors.surface.copy(alpha = 0.52f)
         )
     } else {
         listOf(
-            if (highlighted) Color.White.copy(alpha = 0.78f) else Color(0xFFFCFDFF).copy(alpha = 0.69f),
-            Color(0xFFF4F6FC).copy(alpha = 0.66f),
-            Color(0xFFEAF0F8).copy(alpha = 0.64f)
+            if (highlighted) colors.primaryContainer.copy(alpha = 0.56f) else colors.surface.copy(alpha = 0.60f),
+            colors.surfaceVariant.copy(alpha = 0.32f),
+            colors.surface.copy(alpha = 0.64f)
         )
     }
-    val edge = if (dark) Color.White.copy(alpha = 0.085f) else Color(0xFF74829B).copy(alpha = 0.20f)
+    val edge = if (dark) colors.onSurface.copy(alpha = 0.24f) else colors.outline.copy(alpha = 0.25f)
 
     Box(
         modifier = modifier
             .shadow(panelShadow, shape, clip = false)
             .clip(shape)
-            .background(Brush.linearGradient(panelColors))
-            .border(0.8.dp, edge, shape)
+            .background(Brush.linearGradient(panelColors), shape)
+            .border(1.dp, edge, shape)
     ) {
-        Box(
-            Modifier.matchParentSize().background(
-                Brush.linearGradient(
-                    listOf(
-                        Color.White.copy(alpha = if (dark) 0.055f else 0.16f),
-                        accent.copy(alpha = if (dark) 0.035f else 0.025f),
-                        Color.Transparent,
-                        Color.Black.copy(alpha = if (dark) 0.035f else 0.012f)
-                    )
-                )
-            )
-        )
         content()
     }
 }
@@ -836,56 +861,28 @@ private fun LiquidGlassPanel(
     interactionSource: MutableInteractionSource? = null,
     content: @Composable BoxScope.() -> Unit
 ) {
-    val accent = MaterialTheme.colorScheme.primary
-    val dark = MaterialTheme.colorScheme.background.red < 0.2f
+    val colors = MaterialTheme.colorScheme
+    val dark = colors.background.red < 0.2f
     val shape = RoundedCornerShape(cornerRadius.dp)
     val edgeColor = if (dark) {
-        Color.White.copy(alpha = 0.22f)
+        colors.onSurface.copy(alpha = 0.20f)
     } else {
-        Color(0xFF738097).copy(alpha = 0.28f)
+        colors.outline.copy(alpha = 0.28f)
     }
-    val glassStyle = remember(highlighted, shape, dark) {
-        GlassStyle.regular.then {
-            shape(shape)
-            // Sample the actual composables behind the navigation, including
-            // scrolling content. Keep the glass clear and translucent.
-            tint(
-                if (dark) Color(0xFFB9C3D8).copy(alpha = if (highlighted) 0.045f else 0.03f)
-                else Color.White.copy(alpha = 0.075f)
-            )
-            optics(
-                GlassOptics(
-                    // A restrained 10dp blur keeps shapes/text behind the dock
-                    // recognisable while still giving a genuine frosted-glass look.
-                    refractionStrength = 0f,
-                    refractionHeightFraction = 0f,
-                    refractionDisplacement = 0.dp,
-                    blurRadius = OpticalSizeValue.Fixed(10.dp)
-                )
-            )
-            specularIntensity(0f)
-            ambientResponse(0.12f)
-            edgeSoftness(18.dp)
-        }
-    }
-
     Box(
         modifier = modifier
             .shadow(shadowElevation, shape, clip = false)
-            // Clip the host layer and the effect output. Haze's default
-            // expandLayerBounds=true creates a rectangular render spill around
-            // rounded glass surfaces; it is unnecessary with refraction disabled.
             .clip(shape)
-            .hazeGlass(
-                input = HazeInput.Sources(hazeState),
-                style = glassStyle,
-                expandLayerBounds = false,
-                interactionSource = interactionSource,
-                interactionTransformTarget = GlassTransformTarget.MaterialOnly,
-                interactionTransformPivot = GlassTransformPivot.Pointer,
-                interactionReducedMotionPolicy = GlassReducedMotionPolicy.System
+            .background(
+                Brush.verticalGradient(
+                    listOf(
+                        colors.surface.copy(alpha = if (dark) 0.32f else 0.74f),
+                        colors.surfaceVariant.copy(alpha = if (dark) 0.19f else 0.58f),
+                        colors.surface.copy(alpha = if (dark) 0.40f else 0.68f)
+                    )
+                ),
+                shape
             )
-            .clip(shape)
             .border(1.dp, edgeColor.copy(alpha = 0.72f), shape)
     ) {
         content()
@@ -1119,33 +1116,22 @@ private fun HomeScreen(
             }
         }
         item {
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 QuickCard(
-                    Modifier.weight(1f).heightIn(min = 148.dp),
+                    Modifier.weight(1f).height(128.dp),
                     Icons.Filled.Chat,
                     language.text("Мои чаты", "My chats"),
                     language.text("История и отдельные контексты", "History and separate contexts"),
                     onOpenChats
                 )
                 QuickCard(
-                    Modifier.weight(1f).heightIn(min = 148.dp),
+                    Modifier.weight(1f).height(128.dp),
                     Icons.Filled.Storage,
                     language.text("Модели", "Models"),
-                    if (providerCount == 0) language.text("Подключить первого провайдера", "Connect your first provider")
-                    else if (language == UiLanguage.RU) "$providerCount сохранённых подключений" else "$providerCount saved connections",
+                    if (providerCount == 0) language.text("Подключить провайдера", "Connect a provider") else "$providerCount",
                     onOpenModels
                 )
             }
-        }
-        item {
-            InfoCard(
-                Icons.Filled.Security,
-                language.text("Контроль данных", "Data control"),
-                language.text("Чаты и вложения хранятся на устройстве. После входа через Google текстовая история и профиль могут синхронизироваться через Firebase.", "Chats and attachments stay on your device. After Google sign-in, chat history and your profile can sync through Firebase.")
-            )
         }
     }
 }
@@ -1217,8 +1203,10 @@ private fun QuickCard(
                     .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.16f), RoundedCornerShape(13.dp)),
                 contentAlignment = Alignment.Center
             ) { Icon(icon, null, tint = MaterialTheme.colorScheme.primary) }
-            Text(title, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold)
-            Text(subtitle, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+            Text(title, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (subtitle.isNotBlank()) {
+                Text(subtitle, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
         }
     }
 }
@@ -1305,6 +1293,15 @@ private fun AidroidBottomBar(
                     animationSpec = spring(dampingRatio = 0.76f, stiffness = 620f),
                     label = "nav-thumb-stretch-y"
                 )
+                val indicatorSheen by rememberInfiniteTransition(label = "nav-thumb-sheen").animateFloat(
+                    initialValue = -1.2f,
+                    targetValue = 1.2f,
+                    animationSpec = infiniteRepeatable(
+                        animation = tween(4_800, easing = LinearEasing),
+                        repeatMode = RepeatMode.Restart
+                    ),
+                    label = "nav-thumb-sheen-position"
+                )
 
                 Box(
                     Modifier.fillMaxSize()
@@ -1317,9 +1314,9 @@ private fun AidroidBottomBar(
                                 )
                                 val grabbedThumb =
                                     down.position.x >= startLeft &&
-                                    down.position.x <= startLeft + thumbWidthPx &&
-                                    down.position.y >= thumbTopPx &&
-                                    down.position.y <= thumbTopPx + thumbHeightPx
+                                        down.position.x <= startLeft + thumbWidthPx &&
+                                        down.position.y >= thumbTopPx &&
+                                        down.position.y <= thumbTopPx + thumbHeightPx
 
                                 if (grabbedThumb) {
                                     thumbPressed = true
@@ -1401,15 +1398,18 @@ private fun AidroidBottomBar(
                             .background(
                                 Brush.linearGradient(
                                     listOf(
-                                        MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
-                                        MaterialTheme.colorScheme.secondary.copy(alpha = 0.085f),
-                                        Color.White.copy(alpha = 0.025f)
-                                    )
+                                        MaterialTheme.colorScheme.primary.copy(alpha = 0.30f),
+                                        MaterialTheme.colorScheme.secondary.copy(alpha = 0.17f),
+                                        Color.White.copy(alpha = 0.06f),
+                                        MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)
+                                    ),
+                                    start = Offset(indicatorSheen * 260f, 0f),
+                                    end = Offset(indicatorSheen * 260f + 340f, 100f)
                                 )
                             )
                             .border(
-                                0.8.dp,
-                                MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
+                                1.dp,
+                                MaterialTheme.colorScheme.primary.copy(alpha = 0.28f),
                                 RoundedCornerShape(20.dp)
                             )
                     )
@@ -1606,6 +1606,7 @@ private fun ChatWorkspace(
                 ConversationLoadingState()
             } else {
                 ConversationScreen(
+                    language = language,
                     agentRunner = agentRunner,
                     chat = destinationChat,
                     messages = if (destinationChatId == selectedChatId) messages else null,
@@ -1950,6 +1951,7 @@ private fun ChatListScreen(
                             Box(Modifier.fillMaxWidth()) {
                                 ChatListItem(
                                     chat,
+                                    language,
                                     onOpen = { onOpen(chat.id) },
                                     onRename = { renameTarget = chat },
                                     onPin = { onPin(chat) },
@@ -1999,6 +2001,7 @@ private fun ChatListScreen(
 @Composable
 private fun ChatListItem(
     chat: ChatEntity,
+    language: UiLanguage,
     onOpen: () -> Unit,
     onRename: () -> Unit,
     onPin: () -> Unit,
@@ -2034,7 +2037,12 @@ private fun ChatListItem(
                     }
                 }
                 Text(
-                    if (chat.isArchived) "В архиве" else "Локальный диалог · ${android.text.format.DateFormat.format("dd.MM · HH:mm", chat.updatedAt)}",
+                    if (chat.isArchived) {
+                        language.text("В архиве", "Archived")
+                    } else {
+                        language.text("Локальный диалог", "Local chat") +
+                            " · ${android.text.format.DateFormat.format("dd.MM · HH:mm", chat.updatedAt)}"
+                    },
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     style = MaterialTheme.typography.bodySmall,
                     maxLines = 1
@@ -2044,7 +2052,7 @@ private fun ChatListItem(
                 PressAnimatedIconButton(
                     onClick = { menu = true },
                     icon = Icons.Filled.MoreVert,
-                    contentDescription = "Меню чата",
+                    contentDescription = language.text("Меню чата", "Chat menu"),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 val menuShape = RoundedCornerShape(22.dp)
@@ -2062,19 +2070,19 @@ private fun ChatListItem(
                         verticalArrangement = Arrangement.spacedBy(3.dp)
                     ) {
                         AuroraMenuItem(
-                            label = "Переименовать",
+                            label = language.text("Переименовать", "Rename"),
                             icon = Icons.Filled.Edit,
                             tint = MaterialTheme.colorScheme.primary,
                             onClick = { menu = false; onRename() }
                         )
                         AuroraMenuItem(
-                            label = if (chat.isPinned) "Открепить" else "Закрепить",
+                            label = if (chat.isPinned) language.text("Открепить", "Unpin") else language.text("Закрепить", "Pin"),
                             icon = Icons.Filled.PushPin,
                             tint = MaterialTheme.colorScheme.secondary,
                             onClick = { menu = false; onPin() }
                         )
                         AuroraMenuItem(
-                            label = if (chat.isArchived) "Вернуть из архива" else "Архивировать",
+                            label = if (chat.isArchived) language.text("Вернуть из архива", "Restore") else language.text("Архивировать", "Archive"),
                             icon = Icons.Filled.Archive,
                             tint = MaterialTheme.colorScheme.secondary,
                             onClick = { menu = false; onArchive() }
@@ -2084,7 +2092,7 @@ private fun ChatListItem(
                             color = MaterialTheme.colorScheme.outline.copy(alpha = 0.18f)
                         )
                         AuroraMenuItem(
-                            label = "Удалить",
+                            label = language.text("Удалить", "Delete"),
                             icon = Icons.Filled.Delete,
                             tint = MaterialTheme.colorScheme.error,
                             destructive = true,
@@ -2150,6 +2158,7 @@ private fun AuroraMenuItem(
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 private fun ConversationScreen(
+    language: UiLanguage,
     agentRunner: AgentRunner,
     chat: ChatEntity,
     messages: List<MessageEntity>?,
@@ -2437,34 +2446,81 @@ private fun ConversationScreen(
 
     Column(Modifier.fillMaxSize().padding(horizontal = 14.dp)) {
         GlassPanel(modifier = Modifier.fillMaxWidth().padding(bottom = 9.dp), cornerRadius = 21) {
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 5.dp, vertical = 5.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                PressAnimatedIconButton(
-                    onClick = onBack,
-                    icon = Icons.Filled.ArrowBack,
-                    contentDescription = "К списку чатов",
-                    tint = MaterialTheme.colorScheme.onSurface
-                )
-                FilterChip(
-                    selected = webSearchEnabled,
-                    onClick = {
-                        webSearchEnabled = !webSearchEnabled
-                        chatPreferences.edit().putBoolean("web_search_enabled_" + chat.id, webSearchEnabled).apply()
-                    },
-                    label = { Text("Поиск в интернете", maxLines = 1) },
-                    leadingIcon = {
-                        Icon(Icons.Filled.Language, contentDescription = null, modifier = Modifier.size(17.dp))
-                    },
-                    modifier = Modifier.weight(1f)
-                )
-                PressAnimatedIconButton(
-                    onClick = { showRename = true },
-                    icon = Icons.Filled.Edit,
-                    contentDescription = "Переименовать",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                val compactHeader = maxWidth < 390.dp
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 5.dp, vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    PressAnimatedIconButton(
+                        onClick = onBack,
+                        icon = Icons.Filled.ArrowBack,
+                        contentDescription = language.text("К списку чатов", "Back to chats"),
+                        tint = MaterialTheme.colorScheme.onSurface
+                    )
+                    Column(
+                        Modifier.weight(1f).padding(horizontal = 5.dp),
+                        verticalArrangement = Arrangement.spacedBy(1.dp)
+                    ) {
+                        Text(
+                            text = chat.title.ifBlank { language.text("Новый чат", "New chat") },
+                            color = MaterialTheme.colorScheme.onSurface,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = when {
+                                messages == null -> language.text("Загрузка…", "Loading…")
+                                messages.isEmpty() -> language.text("Новый диалог", "New conversation")
+                                else -> language.text(
+                                    "${messages.size} сообщений",
+                                    "${messages.size} messages"
+                                )
+                            },
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.labelSmall,
+                            maxLines = 1
+                        )
+                    }
+                    if (compactHeader) {
+                        PressAnimatedIconButton(
+                            onClick = {
+                                webSearchEnabled = !webSearchEnabled
+                                chatPreferences.edit().putBoolean("web_search_enabled_" + chat.id, webSearchEnabled).apply()
+                            },
+                            icon = Icons.Filled.Language,
+                            contentDescription = language.text("Поиск в интернете", "Web search"),
+                            tint = if (webSearchEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(44.dp),
+                            iconModifier = Modifier.size(21.dp)
+                        )
+                    } else {
+                        FilterChip(
+                            selected = webSearchEnabled,
+                            onClick = {
+                                webSearchEnabled = !webSearchEnabled
+                                chatPreferences.edit().putBoolean("web_search_enabled_" + chat.id, webSearchEnabled).apply()
+                            },
+                            label = {
+                                Text(
+                                    language.text("Веб-поиск", "Web search"),
+                                    maxLines = 1
+                                )
+                            },
+                            leadingIcon = {
+                                Icon(Icons.Filled.Language, contentDescription = null, modifier = Modifier.size(17.dp))
+                            }
+                        )
+                    }
+                    PressAnimatedIconButton(
+                        onClick = { showRename = true },
+                        icon = Icons.Filled.Edit,
+                        contentDescription = language.text("Переименовать", "Rename"),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
         }
 
@@ -2490,7 +2546,9 @@ private fun ConversationScreen(
                                 lastVisible.offset + lastVisible.size <= layout.viewportEndOffset)
                     }
                 }
-                Box(Modifier.weight(1f).fillMaxWidth()) {
+                BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+                    val userBubbleMaxWidth = maxWidth * 0.88f
+                    val assistantBubbleMaxWidth = maxWidth * 0.96f
                     LazyColumn(
                         state = messageListState,
                         modifier = Modifier.fillMaxSize().pointerInput(chat.id) {
@@ -2565,7 +2623,13 @@ private fun ConversationScreen(
                                 horizontalArrangement = if (isUser) Arrangement.End else Arrangement.Start
                             ) {
                                 GlassPanel(
-                                    modifier = Modifier.then(if (isUser) Modifier.widthIn(max = 320.dp) else Modifier.fillMaxWidth())
+                                    modifier = Modifier.then(
+                                        if (isUser) {
+                                            Modifier.widthIn(max = userBubbleMaxWidth)
+                                        } else {
+                                            Modifier.fillMaxWidth().widthIn(max = assistantBubbleMaxWidth)
+                                        }
+                                    )
                                         .graphicsLayer {
                                             val progress = entryProgress.value
                                             val entryScale = 0.93f + 0.07f * progress
@@ -2613,8 +2677,20 @@ private fun ConversationScreen(
                                     Column(
                                         Modifier.padding(horizontal = 15.dp, vertical = 10.dp),
                                         verticalArrangement = Arrangement.spacedBy(7.dp),
-                                        content = messageContent
-                                    )
+                                    ) {
+                                        Text(
+                                            text = if (isUser) language.text("Вы", "You") else "AIDROID",
+                                            color = if (isUser) {
+                                                MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.72f)
+                                            } else {
+                                                MaterialTheme.colorScheme.primary.copy(alpha = 0.82f)
+                                            },
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.SemiBold,
+                                            letterSpacing = 0.45.sp
+                                        )
+                                        messageContent()
+                                    }
                                 }
                             }
                         }
@@ -2802,7 +2878,12 @@ private fun ConversationScreen(
 
         }
 
-        GlassPanel(modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 9.dp), cornerRadius = 25) {
+        GlassPanel(
+            modifier = Modifier.fillMaxWidth()
+                .padding(top = 8.dp, bottom = 9.dp)
+                .imePadding(),
+            cornerRadius = 25
+        ) {
             Column(
                 Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
                 verticalArrangement = Arrangement.spacedBy(5.dp)
@@ -3716,14 +3797,14 @@ private fun SettingsScreen(
     profile: AccountProfile,
     onOpenAccount: () -> Unit
 ) {
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp), verticalArrangement = Arrangement.spacedBy(15.dp)) {
-        Text("Настройки", color = MaterialTheme.colorScheme.onBackground, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+        Text("Настройки", color = MaterialTheme.colorScheme.onBackground, style = MaterialTheme.typography.displayMedium, fontWeight = FontWeight.Bold, letterSpacing = (-1.1).sp)
         GlassPanel(
             modifier = Modifier.fillMaxWidth().pressScaleClickable(onClick = onOpenAccount),
-            cornerRadius = 24
+            cornerRadius = 30
         ) {
             Row(
-                Modifier.fillMaxWidth().padding(17.dp),
+                Modifier.fillMaxWidth().padding(horizontal = 21.dp, vertical = 22.dp),
                 horizontalArrangement = Arrangement.spacedBy(13.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -3732,16 +3813,16 @@ private fun SettingsScreen(
                         profile.avatarUri.ifBlank { profile.cloudAvatarUrl.ifBlank { profile.googlePhotoUrl } }
                     } else "",
                     displayName = profile.displayName,
-                    modifier = Modifier.size(51.dp),
+                    modifier = Modifier.size(62.dp),
                     onClick = onOpenAccount
                 )
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text("Аккаунт", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold)
+                    Text("Аккаунт", color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                     Text(
                         if (profile.isSignedIn) profile.displayName.ifBlank { "Мой профиль" }
                         else "Вход через Google или локально",
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        style = MaterialTheme.typography.bodySmall,
+                        style = MaterialTheme.typography.titleMedium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -3757,15 +3838,15 @@ private fun SettingsScreen(
                 Icon(Icons.Filled.ChevronRight, contentDescription = "Открыть аккаунт", tint = MaterialTheme.colorScheme.primary)
             }
         }
-        GlassPanel(modifier = Modifier.fillMaxWidth(), cornerRadius = 24) {
+        GlassPanel(modifier = Modifier.fillMaxWidth(), cornerRadius = 30) {
             Row(
-                Modifier.fillMaxWidth().padding(18.dp),
+                Modifier.fillMaxWidth().padding(horizontal = 21.dp, vertical = 24.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                    Text("Тёмная тема", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold)
-                    Text("Переключение между Aurora Dark и Aurora Light", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                    Text("Тёмная тема", color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    Text("Переключение между Aurora Dark и Aurora Light", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.titleMedium)
                 }
                 Switch(checked = darkTheme, onCheckedChange = onThemeChange)
             }

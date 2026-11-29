@@ -81,7 +81,10 @@ class AgentRunner(
     private suspend fun executeResponse(chatId: Long, webSearchEnabled: Boolean): AgentRunResult {
         return try {
             val basePreferences = providers.agentPreferences()
-            val savedMessages = chatDao.getMessagesForInference(chatId)
+            val savedMessages = chatDao.getRecentMessagesForInference(
+                chatId = chatId,
+                limit = MAX_CONTEXT_MESSAGES * 2
+            ).asReversed()
             val latestUserRequest = savedMessages.lastOrNull { it.role == "user" }?.content.orEmpty()
 
             // Explicit single-app commands are deterministic local actions. Run them before
@@ -151,11 +154,19 @@ class AgentRunner(
                 )
             )
             var latestUserImages = emptyList<LlmImageAttachment>()
-            savedMessages.takeLast(MAX_CONTEXT_MESSAGES).forEach { message ->
+            savedMessages.forEach { message ->
                 val prepared = prepareMessage(message, preferences)
                 history += prepared.message
                 if (message.role == "user") latestUserImages = prepared.editableImages
             }
+
+            val contextWindow = AgentContextWindow.select(
+                messages = history,
+                maxMessages = MAX_CONTEXT_MESSAGES,
+                maxCharacters = MAX_CONTEXT_CHARACTERS
+            )
+            history.clear()
+            history += contextWindow.messages
 
             val generatedAttachments = mutableListOf<StoredAttachment>()
             val availableTools = toolExecutor.definitions(preferences, latestUserImages)
@@ -401,6 +412,7 @@ class AgentRunner(
 
     private companion object {
         const val MAX_CONTEXT_MESSAGES = 40
+        const val MAX_CONTEXT_CHARACTERS = 120_000
         const val MAX_TOOL_ROUNDS = 10
         const val MAX_TOOL_RESULT_CHARS = 12_000
         const val MAX_DOCUMENT_CHARS = 18_000
