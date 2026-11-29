@@ -161,6 +161,12 @@ import app.aidroid.remaster.data.local.MessageEntity
 import app.aidroid.remaster.ui.fixedDimensionScale
 import app.aidroid.remaster.ui.MarkdownMessageBlock
 import app.aidroid.remaster.ui.parseMarkdownMessage
+import app.aidroid.remaster.ui.modern.ModernAuroraBackdrop
+import app.aidroid.remaster.ui.modern.ModernBottomNavigation
+import app.aidroid.remaster.ui.modern.ModernChatListScreen
+import app.aidroid.remaster.ui.modern.ModernHomeDashboard
+import app.aidroid.remaster.ui.modern.ModernSurface
+import app.aidroid.remaster.ui.modern.ModernTopBar
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -515,24 +521,25 @@ private fun AidroidApp(
             LocalAuroraHazeState provides hazeState
         ) {
             Box(Modifier.fillMaxSize().background(scheme.background)) {
-            AuroraBackdrop(darkTheme, hazeState)
+            ModernAuroraBackdrop(darkTheme)
             val pendingAction by agentRunner.pendingAction.collectAsState()
             Scaffold(
                 containerColor = Color.Transparent,
                 contentColor = MaterialTheme.colorScheme.onBackground,
                 topBar = {
-                    AidroidTopBar(
-                        selectedScreen = selectedScreen,
-                        hazeState = hazeState,
-                        language = uiLanguage,
-                        onLanguageChange = { uiLanguage = it }
+                    ModernTopBar(
+                        title = selectedScreen.localizedLabel(uiLanguage),
+                        isRussian = uiLanguage == UiLanguage.RU,
+                        onLanguageToggle = {
+                            uiLanguage = if (uiLanguage == UiLanguage.RU) UiLanguage.EN else UiLanguage.RU
+                        },
+                        onOpenSettings = { selectedScreen = Screen.SETTINGS; accountPageOpen = false }
                     )
                 },
                 bottomBar = {
-                    AidroidBottomBar(
+                    ModernBottomNavigation(
                         selectedScreen = selectedScreen,
-                        hazeState = hazeState,
-                        language = uiLanguage,
+                        isRussian = uiLanguage == UiLanguage.RU,
                         onSelect = { selectedScreen = it }
                     )
                 }
@@ -544,10 +551,7 @@ private fun AidroidApp(
                         // measured content viewport. In particular, animated
                         // page transitions must never paint beneath the floating dock.
                         .clipToBounds()
-                        // Register live page content as a backdrop source. The
-                        // floating glass dock can now blur cards and text while
-                        // the page scrolls, instead of only tinting Aurora.
-                        .hazeSource(hazeState)
+
                 ) {
                     AnimatedContent(
                         targetState = selectedScreen,
@@ -585,11 +589,12 @@ private fun AidroidApp(
                         label = "main-screen-transition"
                     ) { screen ->
                         when (screen) {
-                        Screen.HOME -> HomeScreen(
-                            language = uiLanguage,
+                        Screen.HOME -> ModernHomeDashboard(
                             providerManager = providerManager,
+                            isRussian = uiLanguage == UiLanguage.RU,
                             onOpenChats = { selectedScreen = Screen.CHAT; selectedChatId = null },
-                            onOpenModels = { selectedScreen = Screen.MODELS }
+                            onOpenModels = { selectedScreen = Screen.MODELS },
+                            onOpenAgent = { selectedScreen = Screen.AGENT }
                         )
                         Screen.CHAT -> ChatWorkspace(
                             language = uiLanguage,
@@ -925,77 +930,13 @@ internal fun GlassPanel(
     shadowElevation: androidx.compose.ui.unit.Dp? = null,
     content: @Composable BoxScope.() -> Unit
 ) {
-    val dark = MaterialTheme.colorScheme.background.red < 0.2f
-    val motion = LocalAuroraMotionState.current
-    val targetShadow = shadowElevation ?: if (dark) 13.dp else 9.dp
-    val animatedShadow by animateDpAsState(
-        targetValue = targetShadow,
-        animationSpec = spring(dampingRatio = 0.96f, stiffness = Spring.StiffnessMediumLow),
-        label = "glass-surface-shadow"
+    ModernSurface(
+        modifier = modifier,
+        cornerRadius = cornerRadius,
+        highlighted = highlighted,
+        shadowElevation = shadowElevation ?: if (highlighted) 14.dp else 9.dp,
+        content = content
     )
-    val panelShadow = if (animateShadow) animatedShadow else targetShadow
-    val shape = RoundedCornerShape(cornerRadius.dp)
-    val accent = MaterialTheme.colorScheme.primary
-    val secondary = MaterialTheme.colorScheme.secondary
-
-    val panelColors = if (dark) {
-        listOf(
-            if (highlighted) Color(0xFF33234F).copy(alpha = 0.56f) else Color(0xFF202039).copy(alpha = 0.50f),
-            Color(0xFF15253A).copy(alpha = 0.43f),
-            Color(0xFF0D1423).copy(alpha = 0.52f)
-        )
-    } else {
-        listOf(
-            if (highlighted) Color(0xFFF0EFFF).copy(alpha = 0.64f) else Color(0xFFE5EAF5).copy(alpha = 0.58f),
-            Color(0xFFD8E1F0).copy(alpha = 0.52f),
-            Color(0xFFC5D1E4).copy(alpha = 0.56f)
-        )
-    }
-    val edge = if (dark) Color.White.copy(alpha = 0.18f) else Color.White.copy(alpha = 0.54f)
-    val glassStyle = remember(highlighted, shape, dark) {
-        GlassStyle.regular.then {
-            shape(shape)
-            tint(
-                if (dark) Color(0xFF9A83D1).copy(alpha = if (highlighted) 0.105f else 0.075f)
-                else Color(0xFFE9F0FF).copy(alpha = if (highlighted) 0.18f else 0.14f)
-            )
-            optics(
-                GlassOptics(
-                    refractionStrength = 0f,
-                    refractionHeightFraction = 0f,
-                    refractionDisplacement = 0.dp,
-                    blurRadius = OpticalSizeValue.Fixed(if (highlighted) 24.dp else 20.dp)
-                )
-            )
-            specularIntensity(0f)
-            ambientResponse(0.26f)
-            edgeSoftness(12.dp)
-        }
-    }
-    Box(
-        modifier = modifier
-            .shadow(panelShadow, shape, clip = false)
-            .clip(shape)
-            .background(Brush.linearGradient(panelColors))
-            // Keep this card surface as a single rounded Compose layer.
-            // Applying Haze glass here creates a rectangular offscreen patch
-            // inside the rounded card on affected Android renderers.
-            .clip(shape)
-            .border(1.dp, edge, shape)
-    ) {
-        content()
-        Box(
-            Modifier.matchParentSize().auroraEdgeStroke(
-                motion = motion,
-                cornerRadius = cornerRadius.dp,
-                dark = dark,
-                primary = accent,
-                secondary = secondary,
-                strokeWidth = if (highlighted) 1.55.dp else 1.25.dp,
-                intensity = if (highlighted) 1.25f else 1f
-            )
-        )
-    }
 }
 
 @Composable
@@ -1818,8 +1759,8 @@ private fun ChatWorkspace(
         label = "chat-list-conversation-transition"
     ) { destinationChatId ->
         if (destinationChatId == null) {
-            ChatListScreen(
-                language = language,
+            ModernChatListScreen(
+                isRussian = language == UiLanguage.RU,
                 activeChats = activeChats,
                 archivedChats = archivedChats,
                 loading = loading,
