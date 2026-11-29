@@ -117,11 +117,11 @@ fun ModernSurface(
     val dark = MaterialTheme.colorScheme.background.red < 0.2f
     val shape = RoundedCornerShape(cornerRadius.dp)
     val top = if (dark) {
-        if (highlighted) Color(0xFF30284A).copy(alpha = 0.82f) else Color(0xFF1C2236).copy(alpha = 0.78f)
+        if (highlighted) Color(0xFF30284A).copy(alpha = 0.72f) else Color(0xFF1C2236).copy(alpha = 0.66f)
     } else {
-        if (highlighted) Color(0xFFF5F1FF).copy(alpha = 0.94f) else Color(0xFFEAF0FA).copy(alpha = 0.90f)
+        if (highlighted) Color(0xFFF5F1FF).copy(alpha = 0.86f) else Color(0xFFEAF0FA).copy(alpha = 0.80f)
     }
-    val bottom = if (dark) Color(0xFF101A2A).copy(alpha = 0.88f) else Color(0xFFDCE5F2).copy(alpha = 0.92f)
+    val bottom = if (dark) Color(0xFF101A2A).copy(alpha = 0.76f) else Color(0xFFDCE5F2).copy(alpha = 0.84f)
     val edge = if (dark) Color.White.copy(alpha = 0.13f) else Color(0xFF687A9B).copy(alpha = 0.18f)
     Box(
         modifier = modifier
@@ -155,42 +155,51 @@ fun ModernTopBar(
     onLanguageToggle: () -> Unit,
     onOpenSettings: () -> Unit
 ) {
-    Row(
+    Column(
         modifier = Modifier.fillMaxWidth()
             .windowInsetsPadding(WindowInsets.statusBars)
-            .padding(start = 19.dp, end = 17.dp, top = 9.dp, bottom = 11.dp)
-            .height(54.dp),
-        verticalAlignment = Alignment.CenterVertically
+            .padding(horizontal = 14.dp, vertical = 6.dp)
     ) {
-        Box(
-            Modifier.size(42.dp).clip(CircleShape)
-                .background(Brush.linearGradient(listOf(Color(0xFFB9A0FF), Color(0xFF6E57CF), Color(0xFF3C9EA8)))),
-            contentAlignment = Alignment.Center
+        ModernSurface(
+            modifier = Modifier.fillMaxWidth().height(58.dp),
+            cornerRadius = 28,
+            shadowElevation = 8.dp
         ) {
-            Icon(Icons.Filled.AutoAwesome, contentDescription = "Aidroid", tint = Color.White, modifier = Modifier.size(23.dp))
-        }
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-            Text("AIDROID", color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.64f), fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.1.sp)
-            Text(title, color = MaterialTheme.colorScheme.onBackground, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-        Box(
-            Modifier.clip(RoundedCornerShape(50))
-                .background(MaterialTheme.colorScheme.onBackground.copy(alpha = 0.055f))
-                .clickable(onClick = onLanguageToggle)
-                .padding(horizontal = 12.dp, vertical = 9.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(if (isRussian) "RU" else "EN", color = MaterialTheme.colorScheme.onBackground, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp)
-        }
-        Spacer(Modifier.width(8.dp))
-        Box(
-            Modifier.size(40.dp).clip(CircleShape)
-                .background(MaterialTheme.colorScheme.onBackground.copy(alpha = 0.055f))
-                .clickable(onClick = onOpenSettings),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(Icons.Filled.Settings, contentDescription = if (isRussian) "Настройки" else "Settings", tint = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.82f), modifier = Modifier.size(19.dp))
+            Row(
+                modifier = Modifier.fillMaxSize().padding(horizontal = 14.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    Modifier.size(39.dp).clip(RoundedCornerShape(14.dp))
+                        .background(Brush.linearGradient(listOf(Color(0xFFB9A0FF), Color(0xFF6E57CF), Color(0xFF3C9EA8)))),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(Icons.Filled.AutoAwesome, contentDescription = "Aidroid", tint = Color.White, modifier = Modifier.size(22.dp))
+                }
+                Spacer(Modifier.width(11.dp))
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                    Text("AIDROID", color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.64f), fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.0.sp)
+                    Text(title, color = MaterialTheme.colorScheme.onSurface, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                Box(
+                    Modifier.clip(RoundedCornerShape(50))
+                        .background(MaterialTheme.colorScheme.onBackground.copy(alpha = 0.055f))
+                        .clickable(onClick = onLanguageToggle)
+                        .padding(horizontal = 12.dp, vertical = 9.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(if (isRussian) "RU" else "EN", color = MaterialTheme.colorScheme.onSurface, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp)
+                }
+                Spacer(Modifier.width(7.dp))
+                Box(
+                    Modifier.size(38.dp).clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.onBackground.copy(alpha = 0.055f))
+                        .clickable(onClick = onOpenSettings),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(Icons.Filled.Settings, contentDescription = if (isRussian) "Настройки" else "Settings", tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.82f), modifier = Modifier.size(18.dp))
+                }
+            }
         }
     }
 }
