@@ -362,16 +362,6 @@ private fun AidroidApp(
         ),
         label = "aidroid-ambient-progress"
     )
-    val auroraTransition = rememberInfiniteTransition(label = "aidroid-aurora-motion")
-    val auroraMotion = auroraTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 26000, easing = LinearEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "aidroid-aurora-progress"
-    )
 
     // Termux requests RUN_COMMAND from the tool coroutine. Keep the system
     // permission launcher at the app root so navigation cannot dispose it.
