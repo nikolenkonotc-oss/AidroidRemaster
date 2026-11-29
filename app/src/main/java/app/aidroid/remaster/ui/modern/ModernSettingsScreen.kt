@@ -1,5 +1,6 @@
 package app.aidroid.remaster.ui.modern
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -18,8 +19,6 @@ import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Moon
-import androidx.compose.material.icons.filled.Sun
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
@@ -122,7 +121,7 @@ fun ModernSettingsScreen(
                         .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(if (darkTheme) Icons.Filled.Moon else Icons.Filled.Sun, null, tint = MaterialTheme.colorScheme.primary)
+                    Icon(Icons.Filled.Settings, null, tint = MaterialTheme.colorScheme.primary)
                 }
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Text(if (isRussian) "Тёмная тема" else "Dark theme", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold)
