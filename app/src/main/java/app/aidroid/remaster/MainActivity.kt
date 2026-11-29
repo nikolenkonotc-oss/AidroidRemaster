@@ -501,7 +501,7 @@ private fun AidroidApp(
             val window = context.findActivity()?.window
             if (window != null) {
                 window.statusBarColor = scheme.background.toArgb()
-                window.navigationBarColor = Color.TRANSPARENT.toArgb()
+                window.navigationBarColor = android.graphics.Color.TRANSPARENT
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                     window.isNavigationBarContrastEnforced = false
                 }
