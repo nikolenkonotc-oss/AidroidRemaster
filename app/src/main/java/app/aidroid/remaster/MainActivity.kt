@@ -220,12 +220,14 @@ private fun Modifier.auroraEdgeStroke(
         val travel = size.width.coerceAtLeast(size.height).coerceAtLeast(1f) * 1.55f
         val startX = -travel * 0.56f + travel * 1.12f * phase
         val pearl = if (dark) 0.78f else 0.92f
+        // Broad, low-contrast pearl tint. Avoid narrow high-intensity
+        // white stops: on rounded glass they read as isolated glowing dots.
         val colors = listOf(
-            Color.White.copy(alpha = pearl * 0.34f * intensity),
-            primary.copy(alpha = 0.42f * intensity),
-            Color.White.copy(alpha = pearl * 0.92f * intensity),
-            secondary.copy(alpha = 0.38f * intensity),
-            Color.White.copy(alpha = pearl * 0.58f * intensity)
+            Color.White.copy(alpha = pearl * 0.22f * intensity),
+            primary.copy(alpha = 0.30f * intensity),
+            Color.White.copy(alpha = pearl * 0.30f * intensity),
+            secondary.copy(alpha = 0.28f * intensity),
+            Color.White.copy(alpha = pearl * 0.20f * intensity)
         )
         val sweep = Brush.linearGradient(
             colors = colors,
@@ -262,8 +264,8 @@ private fun Modifier.auroraEdgeStroke(
         drawRoundRect(
             brush = Brush.horizontalGradient(
                 listOf(
-                    Color.White.copy(alpha = if (dark) 0.28f else 0.44f),
-                    Color.White.copy(alpha = if (dark) 0.08f else 0.16f),
+                    Color.White.copy(alpha = if (dark) 0.13f else 0.20f),
+                    Color.White.copy(alpha = if (dark) 0.045f else 0.08f),
                     Color.Transparent
                 )
             ),
@@ -922,11 +924,7 @@ private fun AuroraBackdrop(dark: Boolean, hazeState: HazeState) {
             topLeft = Offset(w * (0.04f + waveB * 0.045f), h * (0.35f + waveA * 0.035f)),
             size = Size(w * 0.96f, h * 0.36f)
         )
-        // Fine ambient pin-light: extremely subtle, fixed in place to avoid visual noise.
-        val starAlpha = if (dark) 0.10f else 0.16f
-        drawCircle(Color.White.copy(alpha = starAlpha), radius = 1.1.dp.toPx(), center = Offset(w * 0.12f, h * 0.29f))
-        drawCircle(Color.White.copy(alpha = starAlpha * 0.65f), radius = 0.8.dp.toPx(), center = Offset(w * 0.84f, h * 0.22f))
-        drawCircle(Color.White.copy(alpha = starAlpha * 0.55f), radius = 0.9.dp.toPx(), center = Offset(w * 0.72f, h * 0.84f))
+        // No fixed pin-lights: keep the global Aurora field clean and continuous.
     }
 }
 
