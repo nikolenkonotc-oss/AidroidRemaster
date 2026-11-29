@@ -23,6 +23,7 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.FileProvider
 import androidx.core.content.ContextCompat
+import androidx.core.view.WindowCompat
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.lifecycle.lifecycleScope
@@ -91,9 +92,11 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -107,6 +110,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
@@ -192,11 +196,11 @@ private val Cyan = Color(0xFF77DCEB)
 private val LocalAuroraMotionState = staticCompositionLocalOf<State<Float>> {
     mutableFloatStateOf(0f)
 }
+private val LocalAuroraHazeState = staticCompositionLocalOf<HazeState?> { null }
 
 /**
- * Draws a restrained pearl-white light sweep around a glass surface.
- * The animation state is read only during drawing, avoiding recomposition of
- * whole screens while the shared Aurora motion continues in the background.
+ * A layered pearl rim: a diffused halo plus a narrow moving specular highlight.
+ * Reads the shared animation only during draw, not during composition.
  */
 private fun Modifier.auroraEdgeStroke(
     motion: State<Float>,
@@ -204,49 +208,71 @@ private fun Modifier.auroraEdgeStroke(
     dark: Boolean,
     primary: Color,
     secondary: Color,
-    strokeWidth: androidx.compose.ui.unit.Dp = 1.dp
+    strokeWidth: androidx.compose.ui.unit.Dp = 1.2.dp,
+    intensity: Float = 1f
 ): Modifier = drawWithCache {
     val radiusPx = cornerRadius.toPx()
     val strokePx = strokeWidth.toPx()
     onDrawWithContent {
         drawContent()
         val phase = motion.value.coerceIn(0f, 1f)
-        val travel = size.width.coerceAtLeast(size.height).coerceAtLeast(1f) * 1.35f
-        val startX = -travel * 0.58f + travel * 1.16f * phase
-        val colors = if (dark) {
-            listOf(
-                Color.White.copy(alpha = 0.46f),
-                primary.copy(alpha = 0.28f),
-                Color.White.copy(alpha = 0.62f),
-                secondary.copy(alpha = 0.24f),
-                Color.White.copy(alpha = 0.48f)
-            )
-        } else {
-            listOf(
-                Color.White.copy(alpha = 0.88f),
-                primary.copy(alpha = 0.25f),
-                Color.White.copy(alpha = 0.96f),
-                secondary.copy(alpha = 0.28f),
-                Color.White.copy(alpha = 0.82f)
-            )
-        }
+        val travel = size.width.coerceAtLeast(size.height).coerceAtLeast(1f) * 1.55f
+        val startX = -travel * 0.56f + travel * 1.12f * phase
+        val pearl = if (dark) 0.78f else 0.92f
+        val colors = listOf(
+            Color.White.copy(alpha = pearl * 0.34f * intensity),
+            primary.copy(alpha = 0.42f * intensity),
+            Color.White.copy(alpha = pearl * 0.92f * intensity),
+            secondary.copy(alpha = 0.38f * intensity),
+            Color.White.copy(alpha = pearl * 0.58f * intensity)
+        )
+        val sweep = Brush.linearGradient(
+            colors = colors,
+            start = Offset(startX, 0f),
+            end = Offset(startX + travel, size.height)
+        )
+        val rectSize = Size(
+            (size.width - strokePx).coerceAtLeast(0f),
+            (size.height - strokePx).coerceAtLeast(0f)
+        )
+        val rectOrigin = Offset(strokePx / 2f, strokePx / 2f)
+        val radius = CornerRadius((radiusPx - strokePx / 2f).coerceAtLeast(0f))
+
+        // Soft bloom beneath the crisp contour.
         drawRoundRect(
             brush = Brush.linearGradient(
-                colors = colors,
+                colors = colors.map { it.copy(alpha = it.alpha * 0.20f) },
                 start = Offset(startX, 0f),
                 end = Offset(startX + travel, size.height)
             ),
-            topLeft = Offset(strokePx / 2f, strokePx / 2f),
-            size = Size(
-                (size.width - strokePx).coerceAtLeast(0f),
-                (size.height - strokePx).coerceAtLeast(0f)
-            ),
-            cornerRadius = CornerRadius((radiusPx - strokePx / 2f).coerceAtLeast(0f)),
+            topLeft = rectOrigin,
+            size = rectSize,
+            cornerRadius = radius,
+            style = Stroke(width = strokePx * 4.2f)
+        )
+        drawRoundRect(
+            brush = sweep,
+            topLeft = rectOrigin,
+            size = rectSize,
+            cornerRadius = radius,
             style = Stroke(width = strokePx)
+        )
+        // Stationary glass catchlight across the upper arc.
+        drawRoundRect(
+            brush = Brush.horizontalGradient(
+                listOf(
+                    Color.White.copy(alpha = if (dark) 0.28f else 0.44f),
+                    Color.White.copy(alpha = if (dark) 0.08f else 0.16f),
+                    Color.Transparent
+                )
+            ),
+            topLeft = rectOrigin,
+            size = rectSize,
+            cornerRadius = radius,
+            style = Stroke(width = strokePx * 0.55f)
         )
     }
 }
-
 private enum class UiLanguage {
     RU, EN;
     fun text(ru: String, en: String): String = if (this == RU) ru else en
@@ -326,6 +352,16 @@ private fun AidroidApp(
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val hazeState = rememberHazeState()
+    val auroraTransition = rememberInfiniteTransition(label = "aidroid-ambient-motion")
+    val auroraMotion = auroraTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 32000, easing = LinearEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "aidroid-ambient-progress"
+    )
     val auroraTransition = rememberInfiniteTransition(label = "aidroid-aurora-motion")
     val auroraMotion = auroraTransition.animateFloat(
         initialValue = 0f,
@@ -449,12 +485,12 @@ private fun AidroidApp(
 
     val scheme = if (darkTheme) {
         darkColorScheme(
-            primary = Color(0xFFBBA8FF),
+            primary = Color(0xFFD4C0FF),
             onPrimary = Color(0xFF21183C),
-            secondary = Color(0xFF8DE7E0),
-            background = Color(0xFF090D17),
-            surface = Color(0xFF182132),
-            surfaceVariant = Color(0xFF28354A),
+            secondary = Color(0xFF79F0E6),
+            background = Color(0xFF06050D),
+            surface = Color(0xFF13111F),
+            surfaceVariant = Color(0xFF211D32),
             onBackground = Color(0xFFF7F8FF),
             onSurface = Color(0xFFF7F8FF),
             onSurfaceVariant = Color(0xFFB9C1D3),
@@ -466,14 +502,14 @@ private fun AidroidApp(
             primary = Color(0xFF6554C8),
             onPrimary = Color.White,
             secondary = Color(0xFF397E91),
-            background = Color(0xFFF2F4FA),
-            surface = Color(0xFFFCFDFF),
-            surfaceVariant = Color(0xFFE8ECF5),
+            background = Color(0xFF9DAAC0),
+            surface = Color(0xFFE7ECF6),
+            surfaceVariant = Color(0xFFD1DAEA),
             onBackground = Color(0xFF1D2434),
             onSurface = Color(0xFF202638),
-            onSurfaceVariant = Color(0xFF586276),
-            outline = Color(0xFF78839A),
-            outlineVariant = Color(0xFFD7DDE9),
+            onSurfaceVariant = Color(0xFF4C566B),
+            outline = Color(0xFF65718A),
+            outlineVariant = Color(0xFFC6D0E2),
             primaryContainer = Color(0xFFE8E5FC),
             onPrimaryContainer = Color(0xFF2B245A),
             errorContainer = Color(0xFFFFE8EC),
@@ -482,7 +518,21 @@ private fun AidroidApp(
     }
 
     MaterialTheme(colorScheme = scheme) {
-        CompositionLocalProvider(LocalAuroraMotionState provides auroraMotion) {
+        SideEffect {
+            val window = context.findActivity()?.window
+            if (window != null) {
+                window.statusBarColor = scheme.background.toArgb()
+                window.navigationBarColor = scheme.background.toArgb()
+                WindowCompat.getInsetsController(window, window.decorView).apply {
+                    isAppearanceLightStatusBars = !darkTheme
+                    isAppearanceLightNavigationBars = !darkTheme
+                }
+            }
+        }
+        CompositionLocalProvider(
+            LocalAuroraMotionState provides auroraMotion,
+            LocalAuroraHazeState provides hazeState
+        ) {
             Box(Modifier.fillMaxSize().background(scheme.background)) {
             AuroraBackdrop(darkTheme, hazeState)
             val pendingAction by agentRunner.pendingAction.collectAsState()
@@ -820,47 +870,68 @@ private fun AgentActionApprovalDialog(
 @Composable
 private fun AuroraBackdrop(dark: Boolean, hazeState: HazeState) {
     val motion = LocalAuroraMotionState.current
-    val base = if (dark) Color(0xFF090914) else Color(0xFFF4F2FB)
-    val violet = if (dark) Color(0xFF7351C7) else Color(0xFFB7A0F0)
-    val aqua = if (dark) Color(0xFF176B79) else Color(0xFFC9B9F4)
-    val rose = if (dark) Color(0xFF633E7B) else Color(0xFFE3C9EF)
+    val base = if (dark) Color(0xFF06050D) else Color(0xFF9DAAC0)
+    val violet = if (dark) Color(0xFF7549DA) else Color(0xFFB4A0F0)
+    val aqua = if (dark) Color(0xFF167D91) else Color(0xFF89D9E0)
+    val rose = if (dark) Color(0xFF74416F) else Color(0xFFE2CBEA)
 
     Canvas(Modifier.fillMaxSize().hazeSource(hazeState).background(base)) {
         val w = size.width
         val h = size.height
         val phase = motion.value
-        val wave = sin(phase * 2.0 * PI).toFloat()
-        val crossWave = cos(phase * 2.0 * PI).toFloat()
+        val waveA = sin(phase * 2.0 * PI).toFloat()
+        val waveB = cos(phase * 2.0 * PI).toFloat()
+        val min = size.minDimension
+
         drawRect(
             brush = Brush.linearGradient(
-                colors = if (dark) listOf(Color(0xFF111023), Color(0xFF0A1420), Color(0xFF100D1C))
-                else listOf(Color(0xFFF8F5FF), Color(0xFFF0ECFA), Color(0xFFF6F0FC)),
+                colors = if (dark) {
+                    listOf(Color(0xFF080610), Color(0xFF101629), Color(0xFF080710))
+                } else {
+                    listOf(Color(0xFFB6C0D1), Color(0xFF8998B2), Color(0xFFB5BED0))
+                },
                 start = Offset.Zero,
                 end = Offset(w, h)
             )
         )
+        // Large atmospheric fields drift slowly behind the interface.
         drawCircle(
-            brush = Brush.radialGradient(listOf(violet.copy(alpha = if (dark) 0.38f else 0.085f), Color.Transparent)),
-            radius = size.minDimension * 0.78f,
-            center = Offset(w * (0.20f + wave * 0.045f), h * (0.14f + crossWave * 0.035f))
+            brush = Brush.radialGradient(
+                listOf(violet.copy(alpha = if (dark) 0.44f else 0.27f), violet.copy(alpha = 0.055f), Color.Transparent)
+            ),
+            radius = min * 0.92f,
+            center = Offset(w * (0.14f + waveA * 0.10f), h * (0.17f + waveB * 0.07f))
         )
         drawCircle(
-            brush = Brush.radialGradient(listOf(aqua.copy(alpha = if (dark) 0.28f else 0.095f), Color.Transparent)),
-            radius = size.minDimension * 0.72f,
-            center = Offset(w * (0.84f - wave * 0.035f), h * (0.69f + crossWave * 0.05f))
+            brush = Brush.radialGradient(
+                listOf(aqua.copy(alpha = if (dark) 0.34f else 0.24f), aqua.copy(alpha = 0.045f), Color.Transparent)
+            ),
+            radius = min * 0.86f,
+            center = Offset(w * (0.88f - waveA * 0.085f), h * (0.62f + waveB * 0.10f))
         )
         drawCircle(
-            brush = Brush.radialGradient(listOf(rose.copy(alpha = if (dark) 0.20f else 0.075f), Color.Transparent)),
-            radius = size.minDimension * 0.60f,
-            center = Offset(w * (0.56f + crossWave * 0.035f), h * (0.91f - wave * 0.025f))
+            brush = Brush.radialGradient(
+                listOf(rose.copy(alpha = if (dark) 0.27f else 0.20f), rose.copy(alpha = 0.035f), Color.Transparent)
+            ),
+            radius = min * 0.76f,
+            center = Offset(w * (0.48f + waveB * 0.09f), h * (0.98f - waveA * 0.06f))
         )
         drawOval(
             brush = Brush.radialGradient(
-                listOf(Color.White.copy(alpha = if (dark) 0.045f else 0.14f), Color.Transparent)
+                listOf(
+                    Color.White.copy(alpha = if (dark) 0.10f else 0.27f),
+                    violet.copy(alpha = if (dark) 0.075f else 0.10f),
+                    Color.Transparent
+                )
             ),
-            topLeft = Offset(w * (0.12f + wave * 0.035f), h * (0.42f + crossWave * 0.025f)),
-            size = Size(w * 0.82f, h * 0.34f)
+            topLeft = Offset(w * (0.04f + waveB * 0.045f), h * (0.35f + waveA * 0.035f)),
+            size = Size(w * 0.96f, h * 0.36f)
         )
+        // Fine ambient pin-light: extremely subtle, fixed in place to avoid visual noise.
+        val starAlpha = if (dark) 0.10f else 0.16f
+        drawCircle(Color.White.copy(alpha = starAlpha), radius = 1.1.dp.toPx(), center = Offset(w * 0.12f, h * 0.29f))
+        drawCircle(Color.White.copy(alpha = starAlpha * 0.65f), radius = 0.8.dp.toPx(), center = Offset(w * 0.84f, h * 0.22f))
+        drawCircle(Color.White.copy(alpha = starAlpha * 0.55f), radius = 0.9.dp.toPx(), center = Offset(w * 0.72f, h * 0.84f))
     }
 }
 
@@ -875,48 +946,86 @@ internal fun GlassPanel(
 ) {
     val dark = MaterialTheme.colorScheme.background.red < 0.2f
     val motion = LocalAuroraMotionState.current
-    val targetShadow = shadowElevation ?: if (dark) 8.dp else 4.dp
+    val hazeState = LocalAuroraHazeState.current
+    val targetShadow = shadowElevation ?: if (dark) 13.dp else 9.dp
     val animatedShadow by animateDpAsState(
         targetValue = targetShadow,
         animationSpec = spring(dampingRatio = 0.96f, stiffness = Spring.StiffnessMediumLow),
-        label = "content-panel-shadow"
+        label = "glass-surface-shadow"
     )
     val panelShadow = if (animateShadow) animatedShadow else targetShadow
     val shape = RoundedCornerShape(cornerRadius.dp)
     val accent = MaterialTheme.colorScheme.primary
+    val secondary = MaterialTheme.colorScheme.secondary
+
     val panelColors = if (dark) {
         listOf(
-            if (highlighted) Color(0xFF394B66).copy(alpha = 0.49f) else Color(0xFF2B3B52).copy(alpha = 0.38f),
-            Color(0xFF203043).copy(alpha = 0.47f),
-            Color(0xFF192A3B).copy(alpha = 0.51f)
+            if (highlighted) Color(0xFF33234F).copy(alpha = 0.74f) else Color(0xFF202039).copy(alpha = 0.70f),
+            Color(0xFF15253A).copy(alpha = 0.70f),
+            Color(0xFF0D1423).copy(alpha = 0.78f)
         )
     } else {
         listOf(
-            if (highlighted) Color.White.copy(alpha = 0.78f) else Color(0xFFFCFDFF).copy(alpha = 0.69f),
-            Color(0xFFF4F6FC).copy(alpha = 0.66f),
-            Color(0xFFEAF0F8).copy(alpha = 0.64f)
+            if (highlighted) Color(0xFFF0EFFF).copy(alpha = 0.78f) else Color(0xFFE5EAF5).copy(alpha = 0.74f),
+            Color(0xFFD8E1F0).copy(alpha = 0.66f),
+            Color(0xFFC5D1E4).copy(alpha = 0.70f)
         )
     }
-    val edge = if (dark) Color.White.copy(alpha = 0.085f) else Color(0xFF74829B).copy(alpha = 0.20f)
+    val edge = if (dark) Color.White.copy(alpha = 0.23f) else Color.White.copy(alpha = 0.68f)
+    val glassStyle = remember(highlighted, shape, dark) {
+        GlassStyle.regular.then {
+            shape(shape)
+            tint(
+                if (dark) Color(0xFF9A83D1).copy(alpha = if (highlighted) 0.105f else 0.075f)
+                else Color(0xFFE9F0FF).copy(alpha = if (highlighted) 0.18f else 0.14f)
+            )
+            optics(
+                GlassOptics(
+                    refractionStrength = 0f,
+                    refractionHeightFraction = 0f,
+                    refractionDisplacement = 0.dp,
+                    blurRadius = OpticalSizeValue.Fixed(if (highlighted) 18.dp else 15.dp)
+                )
+            )
+            specularIntensity(if (highlighted) 0.52f else 0.38f)
+            ambientResponse(0.34f)
+            edgeSoftness(12.dp)
+        }
+    }
+    val hazeModifier = hazeState?.let {
+        Modifier.hazeGlass(
+            input = HazeInput.Sources(it),
+            style = glassStyle,
+            expandLayerBounds = false,
+            interactionTransformTarget = GlassTransformTarget.MaterialOnly,
+            interactionTransformPivot = GlassTransformPivot.Pointer,
+            interactionReducedMotionPolicy = GlassReducedMotionPolicy.System
+        )
+    } ?: Modifier
 
     Box(
         modifier = modifier
             .shadow(panelShadow, shape, clip = false)
             .clip(shape)
             .background(Brush.linearGradient(panelColors))
-            .border(0.8.dp, edge, shape)
+            .then(hazeModifier)
+            .clip(shape)
+            .border(1.dp, edge, shape)
     ) {
+        // A rounded inner sheen, clipped independently to prevent square glass patches.
         Box(
-            Modifier.matchParentSize().background(
-                Brush.linearGradient(
-                    listOf(
-                        Color.White.copy(alpha = if (dark) 0.055f else 0.16f),
-                        accent.copy(alpha = if (dark) 0.035f else 0.025f),
-                        Color.Transparent,
-                        Color.Black.copy(alpha = if (dark) 0.035f else 0.012f)
+            Modifier.matchParentSize()
+                .clip(shape)
+                .background(
+                    Brush.linearGradient(
+                        listOf(
+                            Color.White.copy(alpha = if (dark) 0.075f else 0.30f),
+                            accent.copy(alpha = if (dark) 0.065f else 0.09f),
+                            Color.Transparent,
+                            secondary.copy(alpha = if (dark) 0.045f else 0.07f)
+                        )
                     )
                 )
-            )
         )
         content()
         Box(
@@ -925,8 +1034,9 @@ internal fun GlassPanel(
                 cornerRadius = cornerRadius.dp,
                 dark = dark,
                 primary = accent,
-                secondary = MaterialTheme.colorScheme.secondary,
-                strokeWidth = if (highlighted) 1.25.dp else 1.dp
+                secondary = secondary,
+                strokeWidth = if (highlighted) 1.55.dp else 1.25.dp,
+                intensity = if (highlighted) 1.25f else 1f
             )
         )
     }
@@ -958,8 +1068,8 @@ private fun LiquidGlassPanel(
             // Sample the actual composables behind the navigation, including
             // scrolling content. Keep the glass clear and translucent.
             tint(
-                if (dark) Color(0xFFB9C3D8).copy(alpha = if (highlighted) 0.045f else 0.03f)
-                else Color.White.copy(alpha = 0.075f)
+                if (dark) Color(0xFF9A83D1).copy(alpha = if (highlighted) 0.11f else 0.075f)
+                else Color(0xFFE9F0FF).copy(alpha = 0.19f)
             )
             optics(
                 GlassOptics(
@@ -968,12 +1078,12 @@ private fun LiquidGlassPanel(
                     refractionStrength = 0f,
                     refractionHeightFraction = 0f,
                     refractionDisplacement = 0.dp,
-                    blurRadius = OpticalSizeValue.Fixed(10.dp)
+                    blurRadius = OpticalSizeValue.Fixed(16.dp)
                 )
             )
-            specularIntensity(0f)
-            ambientResponse(0.12f)
-            edgeSoftness(18.dp)
+            specularIntensity(if (highlighted) 0.60f else 0.44f)
+            ambientResponse(0.38f)
+            edgeSoftness(11.dp)
         }
     }
 
@@ -1170,25 +1280,73 @@ private fun HomeScreen(
             }
         }
         item {
-            GlassPanel(modifier = Modifier.fillMaxWidth(), cornerRadius = 30, highlighted = true) {
-                Box(Modifier.fillMaxWidth()) {
+            GlassPanel(modifier = Modifier.fillMaxWidth(), cornerRadius = 32, highlighted = true) {
+                Box(Modifier.fillMaxWidth().heightIn(min = 214.dp)) {
                     Box(
-                        Modifier.size(190.dp).align(Alignment.TopEnd)
-                            .graphicsLayer { rotationZ = -8f }
+                        Modifier.size(224.dp).align(Alignment.CenterEnd)
+                            .graphicsLayer {
+                                val phase = LocalAuroraMotionState.current.value
+                                rotationZ = -8f + sin(phase * 2f * PI).toFloat() * 3.5f
+                                translationY = cos(phase * 2f * PI).toFloat() * 5.dp.toPx()
+                            }
                             .background(
                                 Brush.radialGradient(
                                     listOf(
-                                        if (dark) Color(0xFF9E7AF4).copy(alpha = 0.27f)
-                                        else Color(0xFF8F77C9).copy(alpha = 0.11f),
+                                        if (dark) Color(0xFF9B6BFF).copy(alpha = 0.38f)
+                                        else Color(0xFF8975D8).copy(alpha = 0.28f),
                                         Color.Transparent
                                     ),
-                                    radius = 260f
+                                    radius = 300f
                                 ),
                                 CircleShape
                             )
                     )
+                    Box(
+                        Modifier.size(126.dp).align(Alignment.CenterEnd).padding(end = 13.dp)
+                            .graphicsLayer {
+                                val phase = LocalAuroraMotionState.current.value
+                                rotationZ = -4f + sin(phase * 2f * PI).toFloat() * 2f
+                                translationY = cos(phase * 2f * PI).toFloat() * 3.dp.toPx()
+                                shadowElevation = 22.dp.toPx()
+                                shape = RoundedCornerShape(34.dp)
+                                clip = true
+                            }
+                            .background(
+                                Brush.linearGradient(
+                                    if (dark) listOf(Color(0xFF4D328F), Color(0xFF211B48), Color(0xFF0E2636))
+                                    else listOf(Color(0xFFE9DFFF), Color(0xFFCAD9F1), Color(0xFFB4E1E4))
+                                ),
+                                RoundedCornerShape(34.dp)
+                            )
+                            .border(
+                                1.4.dp,
+                                Color.White.copy(alpha = if (dark) 0.58f else 0.82f),
+                                RoundedCornerShape(34.dp)
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Box(
+                            Modifier.size(96.dp).clip(RoundedCornerShape(28.dp))
+                                .background(
+                                    Brush.radialGradient(
+                                        listOf(
+                                            if (dark) Color(0xFFB18BFF).copy(alpha = 0.55f) else Color(0xFF9B82F0).copy(alpha = 0.36f),
+                                            Color.Transparent
+                                        )
+                                    )
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                Icons.Filled.AutoAwesome,
+                                contentDescription = null,
+                                tint = if (dark) Color(0xFFE8D9FF) else Color(0xFF6545CE),
+                                modifier = Modifier.size(66.dp)
+                            )
+                        }
+                    }
                     Column(
-                        Modifier.fillMaxWidth().padding(21.dp),
+                        Modifier.fillMaxWidth(0.74f).padding(21.dp),
                         verticalArrangement = Arrangement.spacedBy(13.dp)
                     ) {
                         Row(
@@ -1521,15 +1679,15 @@ private fun AidroidBottomBar(
                             .background(
                                 Brush.linearGradient(
                                     listOf(
-                                        MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
-                                        MaterialTheme.colorScheme.secondary.copy(alpha = 0.085f),
-                                        Color.White.copy(alpha = 0.025f)
+                                        MaterialTheme.colorScheme.primary.copy(alpha = if (edgeDark) 0.34f else 0.28f),
+                                        MaterialTheme.colorScheme.secondary.copy(alpha = 0.16f),
+                                        Color.White.copy(alpha = 0.075f)
                                     )
                                 )
                             )
                             .border(
                                 0.8.dp,
-                                MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
+                                MaterialTheme.colorScheme.primary.copy(alpha = 0.48f),
                                 RoundedCornerShape(20.dp)
                             )
                             .auroraEdgeStroke(
