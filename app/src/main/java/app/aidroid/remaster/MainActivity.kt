@@ -161,13 +161,6 @@ import app.aidroid.remaster.data.local.MessageEntity
 import app.aidroid.remaster.ui.fixedDimensionScale
 import app.aidroid.remaster.ui.MarkdownMessageBlock
 import app.aidroid.remaster.ui.parseMarkdownMessage
-import app.aidroid.remaster.ui.modern.ModernAuroraBackdrop
-import app.aidroid.remaster.ui.modern.ModernBottomNavigation
-import app.aidroid.remaster.ui.modern.ModernChatListScreen
-import app.aidroid.remaster.ui.modern.ModernHomeDashboard
-import app.aidroid.remaster.ui.modern.ModernSurface
-import app.aidroid.remaster.ui.modern.ModernTopBar
-import app.aidroid.remaster.ui.modern.ModernSettingsScreen
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -390,14 +383,9 @@ private fun AidroidApp(
     val themePreferences = remember(context) {
         context.getSharedPreferences("aidroid_remaster_preferences", Context.MODE_PRIVATE)
     }
-    var darkTheme by rememberSaveable {
-        mutableStateOf(themePreferences.getBoolean("dark_theme", true))
-    }
+    val darkTheme = true
     var uiLanguage by rememberSaveable {
         mutableStateOf(if (themePreferences.getString("ui_language", "ru") == "en") UiLanguage.EN else UiLanguage.RU)
-    }
-    LaunchedEffect(darkTheme, themePreferences) {
-        themePreferences.edit().putBoolean("dark_theme", darkTheme).apply()
     }
     LaunchedEffect(uiLanguage, themePreferences) {
         themePreferences.edit().putString("ui_language", if (uiLanguage == UiLanguage.EN) "en" else "ru").apply()
@@ -468,8 +456,7 @@ private fun AidroidApp(
         }.collect { value = it }
     }
 
-    val scheme = if (darkTheme) {
-        darkColorScheme(
+    val scheme = darkColorScheme(
             primary = Color(0xFFD4C0FF),
             onPrimary = Color(0xFF21183C),
             secondary = Color(0xFF79F0E6),
@@ -482,25 +469,6 @@ private fun AidroidApp(
             primaryContainer = Color(0xFF393653),
             onPrimaryContainer = Color(0xFFF0EBFF)
         )
-    } else {
-        lightColorScheme(
-            primary = Color(0xFF6554C8),
-            onPrimary = Color.White,
-            secondary = Color(0xFF397E91),
-            background = Color(0xFF9DAAC0),
-            surface = Color(0xFFE7ECF6),
-            surfaceVariant = Color(0xFFD1DAEA),
-            onBackground = Color(0xFF1D2434),
-            onSurface = Color(0xFF202638),
-            onSurfaceVariant = Color(0xFF4C566B),
-            outline = Color(0xFF65718A),
-            outlineVariant = Color(0xFFC6D0E2),
-            primaryContainer = Color(0xFFE8E5FC),
-            onPrimaryContainer = Color(0xFF2B245A),
-            errorContainer = Color(0xFFFFE8EC),
-            onErrorContainer = Color(0xFF5A1728)
-        )
-    }
 
     MaterialTheme(colorScheme = scheme) {
         SideEffect {
@@ -512,8 +480,8 @@ private fun AidroidApp(
                     window.isNavigationBarContrastEnforced = false
                 }
                 WindowCompat.getInsetsController(window, window.decorView).apply {
-                    isAppearanceLightStatusBars = !darkTheme
-                    isAppearanceLightNavigationBars = !darkTheme
+                    isAppearanceLightStatusBars = false
+                    isAppearanceLightNavigationBars = false
                 }
             }
         }
@@ -522,25 +490,24 @@ private fun AidroidApp(
             LocalAuroraHazeState provides hazeState
         ) {
             Box(Modifier.fillMaxSize().background(scheme.background)) {
-            ModernAuroraBackdrop(darkTheme)
+            AuroraBackdrop(darkTheme, hazeState)
             val pendingAction by agentRunner.pendingAction.collectAsState()
             Scaffold(
                 containerColor = Color.Transparent,
                 contentColor = MaterialTheme.colorScheme.onBackground,
                 topBar = {
-                    ModernTopBar(
-                        title = selectedScreen.localizedLabel(uiLanguage),
-                        isRussian = uiLanguage == UiLanguage.RU,
-                        onLanguageToggle = {
-                            uiLanguage = if (uiLanguage == UiLanguage.RU) UiLanguage.EN else UiLanguage.RU
-                        },
-                        onOpenSettings = { selectedScreen = Screen.SETTINGS; accountPageOpen = false }
+                    AidroidTopBar(
+                        selectedScreen = selectedScreen,
+                        hazeState = hazeState,
+                        language = uiLanguage,
+                        onLanguageChange = { uiLanguage = it }
                     )
                 },
                 bottomBar = {
-                    ModernBottomNavigation(
+                    AidroidBottomBar(
                         selectedScreen = selectedScreen,
-                        isRussian = uiLanguage == UiLanguage.RU,
+                        hazeState = hazeState,
+                        language = uiLanguage,
                         onSelect = { selectedScreen = it }
                     )
                 }
@@ -552,7 +519,10 @@ private fun AidroidApp(
                         // measured content viewport. In particular, animated
                         // page transitions must never paint beneath the floating dock.
                         .clipToBounds()
-
+                        // Register live page content as a backdrop source. The
+                        // floating glass dock can now blur cards and text while
+                        // the page scrolls, instead of only tinting Aurora.
+                        .hazeSource(hazeState)
                 ) {
                     AnimatedContent(
                         targetState = selectedScreen,
@@ -590,12 +560,11 @@ private fun AidroidApp(
                         label = "main-screen-transition"
                     ) { screen ->
                         when (screen) {
-                        Screen.HOME -> ModernHomeDashboard(
+                        Screen.HOME -> HomeScreen(
+                            language = uiLanguage,
                             providerManager = providerManager,
-                            isRussian = uiLanguage == UiLanguage.RU,
                             onOpenChats = { selectedScreen = Screen.CHAT; selectedChatId = null },
-                            onOpenModels = { selectedScreen = Screen.MODELS },
-                            onOpenAgent = { selectedScreen = Screen.AGENT }
+                            onOpenModels = { selectedScreen = Screen.MODELS }
                         )
                         Screen.CHAT -> ChatWorkspace(
                             language = uiLanguage,
@@ -733,11 +702,8 @@ private fun AidroidApp(
                                         }
                                     )
                                 } else {
-                                    ModernSettingsScreen(
-                                        darkTheme = darkTheme,
-                                        onThemeChange = { darkTheme = it },
+                                    SettingsScreen(
                                         profile = accountProfile,
-                                        isRussian = uiLanguage == UiLanguage.RU,
                                         onOpenAccount = {
                                             accountError = null
                                             accountPageOpen = true
@@ -932,13 +898,77 @@ internal fun GlassPanel(
     shadowElevation: androidx.compose.ui.unit.Dp? = null,
     content: @Composable BoxScope.() -> Unit
 ) {
-    ModernSurface(
-        modifier = modifier,
-        cornerRadius = cornerRadius,
-        highlighted = highlighted,
-        shadowElevation = shadowElevation ?: if (highlighted) 14.dp else 9.dp,
-        content = content
+    val dark = MaterialTheme.colorScheme.background.red < 0.2f
+    val motion = LocalAuroraMotionState.current
+    val targetShadow = shadowElevation ?: if (dark) 13.dp else 9.dp
+    val animatedShadow by animateDpAsState(
+        targetValue = targetShadow,
+        animationSpec = spring(dampingRatio = 0.96f, stiffness = Spring.StiffnessMediumLow),
+        label = "glass-surface-shadow"
     )
+    val panelShadow = if (animateShadow) animatedShadow else targetShadow
+    val shape = RoundedCornerShape(cornerRadius.dp)
+    val accent = MaterialTheme.colorScheme.primary
+    val secondary = MaterialTheme.colorScheme.secondary
+
+    val panelColors = if (dark) {
+        listOf(
+            if (highlighted) Color(0xFF33234F).copy(alpha = 0.56f) else Color(0xFF202039).copy(alpha = 0.50f),
+            Color(0xFF15253A).copy(alpha = 0.43f),
+            Color(0xFF0D1423).copy(alpha = 0.52f)
+        )
+    } else {
+        listOf(
+            if (highlighted) Color(0xFFF0EFFF).copy(alpha = 0.64f) else Color(0xFFE5EAF5).copy(alpha = 0.58f),
+            Color(0xFFD8E1F0).copy(alpha = 0.52f),
+            Color(0xFFC5D1E4).copy(alpha = 0.56f)
+        )
+    }
+    val edge = if (dark) Color.White.copy(alpha = 0.18f) else Color.White.copy(alpha = 0.54f)
+    val glassStyle = remember(highlighted, shape, dark) {
+        GlassStyle.regular.then {
+            shape(shape)
+            tint(
+                if (dark) Color(0xFF9A83D1).copy(alpha = if (highlighted) 0.105f else 0.075f)
+                else Color(0xFFE9F0FF).copy(alpha = if (highlighted) 0.18f else 0.14f)
+            )
+            optics(
+                GlassOptics(
+                    refractionStrength = 0f,
+                    refractionHeightFraction = 0f,
+                    refractionDisplacement = 0.dp,
+                    blurRadius = OpticalSizeValue.Fixed(if (highlighted) 24.dp else 20.dp)
+                )
+            )
+            specularIntensity(0f)
+            ambientResponse(0.26f)
+            edgeSoftness(12.dp)
+        }
+    }
+    Box(
+        modifier = modifier
+            .shadow(panelShadow, shape, clip = false)
+            .clip(shape)
+            .background(Brush.linearGradient(panelColors))
+            // Keep this card surface as a single rounded Compose layer.
+            // Applying Haze glass here creates a rectangular offscreen patch
+            // inside the rounded card on affected Android renderers.
+            .clip(shape)
+            .border(1.dp, edge, shape)
+    ) {
+        content()
+        Box(
+            Modifier.matchParentSize().auroraEdgeStroke(
+                motion = motion,
+                cornerRadius = cornerRadius.dp,
+                dark = dark,
+                primary = accent,
+                secondary = secondary,
+                strokeWidth = if (highlighted) 1.55.dp else 1.25.dp,
+                intensity = if (highlighted) 1.25f else 1f
+            )
+        )
+    }
 }
 
 @Composable
@@ -1429,246 +1459,87 @@ private fun AidroidBottomBar(
         Icons.Filled.Storage,
         Icons.Filled.Settings
     )
-    val selectedIndex = screens.indexOf(selectedScreen).coerceAtLeast(0)
-    val edgeMotion = LocalAuroraMotionState.current
-    val edgeDark = MaterialTheme.colorScheme.background.red < 0.2f
     val haptic = LocalHapticFeedback.current
-    val currentOnSelect by rememberUpdatedState(onSelect)
-    val currentSelectedIndex by rememberUpdatedState(selectedIndex)
-    var thumbPressed by remember { mutableStateOf(false) }
-    var dragging by remember { mutableStateOf(false) }
-    var dragLeftPx by remember { mutableFloatStateOf(0f) }
-    var previewSelectedIndex by remember { mutableIntStateOf(selectedIndex) }
-
-    LaunchedEffect(selectedIndex) {
-        previewSelectedIndex = selectedIndex
-    }
 
     Box(
         Modifier.fillMaxWidth()
             .navigationBarsPadding()
-            .padding(horizontal = 12.dp, vertical = 5.dp)
+            .padding(horizontal = 13.dp, vertical = 6.dp)
     ) {
+        // One continuous Liquid Glass dock. Individual destinations stay transparent:
+        // no cards, square tiles, opaque button backgrounds or nested surfaces.
         LiquidGlassPanel(
             hazeState = hazeState,
             modifier = Modifier.fillMaxWidth(),
-            cornerRadius = 29,
+            cornerRadius = 30,
             shadowElevation = 8.dp
         ) {
-            BoxWithConstraints(
+            Row(
                 Modifier.fillMaxWidth()
-                    .padding(horizontal = 5.dp, vertical = 4.dp)
-                    .height(66.dp)
+                    .height(68.dp)
+                    .padding(horizontal = 7.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                val tabWidth = maxWidth / screens.size
-                val density = LocalDensity.current
-                val tabWidthPx = with(density) { tabWidth.toPx() }
-                val availableWidthPx = with(density) { maxWidth.toPx() }
-                val thumbWidthPx = with(density) { (tabWidth - 6.dp).toPx() }
-                val thumbHeightPx = with(density) { 58.dp.toPx() }
-                val thumbTopPx = with(density) { ((66.dp - 58.dp) / 2f).toPx() }
-                val edgeInsetPx = with(density) { 3.dp.toPx() }
-                val maxThumbLeftPx = edgeInsetPx + tabWidthPx * screens.lastIndex
-                val selectedThumbLeftPx = edgeInsetPx + tabWidthPx * selectedIndex
-                val thumbTargetPx = if (thumbPressed) dragLeftPx else selectedThumbLeftPx
-                val indicatorLeftPx by animateFloatAsState(
-                    targetValue = thumbTargetPx,
-                    animationSpec = if (thumbPressed) snap() else spring(
-                        dampingRatio = 0.88f,
-                        stiffness = 650f
-                    ),
-                    label = "bottom-tab-velocity-continuous-position"
-                )
-                val latestIndicatorLeftPx by rememberUpdatedState(indicatorLeftPx)
-
-                val indicatorScaleX by animateFloatAsState(
-                    targetValue = when {
-                        dragging -> 1.055f
-                        thumbPressed -> 1.025f
-                        else -> 1f
-                    },
-                    animationSpec = spring(dampingRatio = 0.72f, stiffness = 620f),
-                    label = "nav-thumb-stretch-x"
-                )
-                val indicatorScaleY by animateFloatAsState(
-                    targetValue = when {
-                        dragging -> 1.045f
-                        thumbPressed -> 1.025f
-                        else -> 1f
-                    },
-                    animationSpec = spring(dampingRatio = 0.76f, stiffness = 620f),
-                    label = "nav-thumb-stretch-y"
-                )
-
-                Box(
-                    Modifier.fillMaxSize()
-                        .pointerInput(tabWidthPx, availableWidthPx, thumbWidthPx, edgeInsetPx) {
-                            awaitEachGesture {
-                                val down = awaitFirstDown(requireUnconsumed = false)
-                                val startLeft = latestIndicatorLeftPx.coerceIn(
-                                    edgeInsetPx,
-                                    maxThumbLeftPx
-                                )
-                                val grabbedThumb =
-                                    down.position.x >= startLeft &&
-                                    down.position.x <= startLeft + thumbWidthPx &&
-                                    down.position.y >= thumbTopPx &&
-                                    down.position.y <= thumbTopPx + thumbHeightPx
-
-                                if (grabbedThumb) {
-                                    thumbPressed = true
-                                    dragLeftPx = startLeft
-                                    var startedDragging = false
-                                    var previousX = down.position.x
-                                    var previewIndex = currentSelectedIndex
-
-                                    fun updatePreviewFromPosition() {
-                                        val candidate = (
-                                            (dragLeftPx - edgeInsetPx + thumbWidthPx / 2f) / tabWidthPx
-                                        ).roundToInt().coerceIn(0, screens.lastIndex)
-                                        if (candidate != previewIndex) {
-                                            previewIndex = candidate
-                                            previewSelectedIndex = candidate
-                                            haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
-                                        }
-                                    }
-
-                                    try {
-                                        while (true) {
-                                            val event = awaitPointerEvent()
-                                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                                            if (!change.pressed) break
-
-                                            val totalX = change.position.x - down.position.x
-                                            val totalY = change.position.y - down.position.y
-                                            if (!startedDragging &&
-                                                abs(totalX) > viewConfiguration.touchSlop &&
-                                                abs(totalX) > abs(totalY)
-                                            ) {
-                                                startedDragging = true
-                                                dragging = true
-                                                dragLeftPx = (
-                                                    startLeft + totalX -
-                                                        if (totalX > 0f) viewConfiguration.touchSlop
-                                                        else -viewConfiguration.touchSlop
-                                                ).coerceIn(edgeInsetPx, maxThumbLeftPx)
-                                                haptic.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate)
-                                                updatePreviewFromPosition()
-                                                change.consume()
-                                            } else if (startedDragging) {
-                                                dragLeftPx = (
-                                                    dragLeftPx + change.position.x - previousX
-                                                ).coerceIn(edgeInsetPx, maxThumbLeftPx)
-                                                updatePreviewFromPosition()
-                                                change.consume()
-                                            }
-                                            previousX = change.position.x
-                                        }
-
-                                        // Commit once on release. The content tree does not churn
-                                        // while the finger crosses several tab slots.
-                                        if (startedDragging && previewIndex != currentSelectedIndex) {
-                                            currentOnSelect(screens[previewIndex])
-                                        }
-                                    } finally {
-                                        if (!startedDragging) {
-                                            previewSelectedIndex = currentSelectedIndex
-                                        }
-                                        dragging = false
-                                        thumbPressed = false
-                                    }
-                                }
-                            }
-                        }
-                ) {
-                    Box(
-                        Modifier.offset { IntOffset(indicatorLeftPx.roundToInt(), 0) }
-                            .width(tabWidth - 6.dp)
-                            .height(58.dp)
-                            .align(Alignment.CenterStart)
-                            .graphicsLayer {
-                                scaleX = indicatorScaleX
-                                scaleY = indicatorScaleY
-                                translationY = if (thumbPressed) -1.5.dp.toPx() else 0f
-                            }
-                            .clip(RoundedCornerShape(20.dp))
-                            .background(
-                                Brush.linearGradient(
-                                    listOf(
-                                        MaterialTheme.colorScheme.primary.copy(alpha = if (edgeDark) 0.34f else 0.28f),
-                                        MaterialTheme.colorScheme.secondary.copy(alpha = 0.16f),
-                                        Color.White.copy(alpha = 0.075f)
-                                    )
-                                )
-                            )
-                            .border(
-                                0.8.dp,
-                                MaterialTheme.colorScheme.primary.copy(alpha = 0.48f),
-                                RoundedCornerShape(20.dp)
-                            )
-                            .auroraEdgeStroke(
-                                motion = edgeMotion,
-                                cornerRadius = 20.dp,
-                                dark = edgeDark,
-                                primary = MaterialTheme.colorScheme.primary,
-                                secondary = MaterialTheme.colorScheme.secondary,
-                                strokeWidth = 1.15.dp
-                            )
+                screens.forEachIndexed { index, screen ->
+                    val selected = selectedScreen == screen
+                    val tint by animateColorAsState(
+                        targetValue = if (selected) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.82f),
+                        animationSpec = tween(180, easing = FastOutSlowInEasing),
+                        label = "bottom-tab-tint-${screen.name.lowercase()}"
+                    )
+                    val iconScale by animateFloatAsState(
+                        targetValue = if (selected) 1.10f else 1f,
+                        animationSpec = spring(dampingRatio = 0.68f, stiffness = 520f),
+                        label = "bottom-tab-scale-${screen.name.lowercase()}"
+                    )
+                    val markerWidth by animateDpAsState(
+                        targetValue = if (selected) 17.dp else 0.dp,
+                        animationSpec = tween(190, easing = FastOutSlowInEasing),
+                        label = "bottom-tab-marker-${screen.name.lowercase()}"
                     )
 
-                    Row(
-                        Modifier.fillMaxSize(),
-                        verticalAlignment = Alignment.CenterVertically
+                    Column(
+                        Modifier.weight(1f)
+                            .fillMaxHeight()
+                            .clip(RoundedCornerShape(20.dp))
+                            .clickable(interactionSource = null, indication = null) {
+                                if (!selected) {
+                                    haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                                    onSelect(screen)
+                                }
+                            },
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
                     ) {
-                        screens.forEachIndexed { index, screen ->
-                            val selected = previewSelectedIndex == index
-                            val iconTint by animateColorAsState(
-                                targetValue = if (selected) MaterialTheme.colorScheme.primary
-                                else MaterialTheme.colorScheme.onSurfaceVariant,
-                                animationSpec = tween(125, easing = FastOutSlowInEasing),
-                                label = "nav-icon-tint"
-                            )
-                            val labelTint by animateColorAsState(
-                                targetValue = if (selected) MaterialTheme.colorScheme.primary
-                                else MaterialTheme.colorScheme.onSurfaceVariant,
-                                animationSpec = tween(135, easing = FastOutSlowInEasing),
-                                label = "nav-label-tint"
-                            )
-
-                            Column(
-                                Modifier.weight(1f)
-                                    .fillMaxHeight()
-                                    .clip(RoundedCornerShape(19.dp))
-                                    .clickable(interactionSource = null, indication = null) {
-                                        if (selectedScreen != screen) {
-                                            previewSelectedIndex = index
-                                            haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
-                                            onSelect(screen)
-                                        }
-                                    }
-                                    .padding(horizontal = 1.dp, vertical = 6.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically)
-                            ) {
-                                Icon(
-                                    icons[index],
-                                    contentDescription = screen.localizedLabel(language),
-                                    tint = iconTint,
-                                    modifier = Modifier.size(21.dp)
-                                )
-                                Text(
-                                    screen.localizedLabel(language),
-                                    color = labelTint,
-                                    fontSize = 9.5.sp,
-                                    letterSpacing = (-0.15).sp,
-                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                                    maxLines = 1,
-                                    softWrap = false,
-                                    overflow = TextOverflow.Ellipsis,
-                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center
-                                )
+                        Icon(
+                            icons[index],
+                            contentDescription = screen.localizedLabel(language),
+                            tint = tint,
+                            modifier = Modifier.size(22.dp).graphicsLayer {
+                                scaleX = iconScale
+                                scaleY = iconScale
                             }
-                        }
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            screen.localizedLabel(language),
+                            color = tint,
+                            fontSize = 9.5.sp,
+                            letterSpacing = (-0.18).sp,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                        )
+                        Spacer(Modifier.height(3.dp))
+                        Box(
+                            Modifier.width(markerWidth)
+                                .height(2.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.88f))
+                        )
                     }
                 }
             }
@@ -1761,8 +1632,8 @@ private fun ChatWorkspace(
         label = "chat-list-conversation-transition"
     ) { destinationChatId ->
         if (destinationChatId == null) {
-            ModernChatListScreen(
-                isRussian = language == UiLanguage.RU,
+            ChatListScreen(
+                language = language,
                 activeChats = activeChats,
                 archivedChats = archivedChats,
                 loading = loading,
@@ -3913,8 +3784,6 @@ private fun PlaceholderScreen(title: String, description: String, icon: androidx
 }
 @Composable
 private fun SettingsScreen(
-    darkTheme: Boolean,
-    onThemeChange: (Boolean) -> Unit,
     profile: AccountProfile,
     onOpenAccount: () -> Unit
 ) {
@@ -3957,19 +3826,6 @@ private fun SettingsScreen(
                     }
                 }
                 Icon(Icons.Filled.ChevronRight, contentDescription = "Открыть аккаунт", tint = MaterialTheme.colorScheme.primary)
-            }
-        }
-        GlassPanel(modifier = Modifier.fillMaxWidth(), cornerRadius = 24) {
-            Row(
-                Modifier.fillMaxWidth().padding(18.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                    Text("Тёмная тема", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold)
-                    Text("Переключение между Aurora Dark и Aurora Light", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-                }
-                Switch(checked = darkTheme, onCheckedChange = onThemeChange)
             }
         }
         InfoCard(
