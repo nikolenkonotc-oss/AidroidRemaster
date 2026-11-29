@@ -260,20 +260,6 @@ private fun Modifier.auroraEdgeStroke(
             cornerRadius = radius,
             style = Stroke(width = strokePx)
         )
-        // Stationary glass catchlight across the upper arc.
-        drawRoundRect(
-            brush = Brush.horizontalGradient(
-                listOf(
-                    Color.White.copy(alpha = if (dark) 0.13f else 0.20f),
-                    Color.White.copy(alpha = if (dark) 0.045f else 0.08f),
-                    Color.Transparent
-                )
-            ),
-            topLeft = rectOrigin,
-            size = rectSize,
-            cornerRadius = radius,
-            style = Stroke(width = strokePx * 0.55f)
-        )
     }
 }
 private enum class UiLanguage {
@@ -515,7 +501,10 @@ private fun AidroidApp(
             val window = context.findActivity()?.window
             if (window != null) {
                 window.statusBarColor = scheme.background.toArgb()
-                window.navigationBarColor = scheme.background.toArgb()
+                window.navigationBarColor = Color.TRANSPARENT.toArgb()
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    window.isNavigationBarContrastEnforced = false
+                }
                 WindowCompat.getInsetsController(window, window.decorView).apply {
                     isAppearanceLightStatusBars = !darkTheme
                     isAppearanceLightNavigationBars = !darkTheme
@@ -953,18 +942,18 @@ internal fun GlassPanel(
 
     val panelColors = if (dark) {
         listOf(
-            if (highlighted) Color(0xFF33234F).copy(alpha = 0.74f) else Color(0xFF202039).copy(alpha = 0.70f),
-            Color(0xFF15253A).copy(alpha = 0.70f),
-            Color(0xFF0D1423).copy(alpha = 0.78f)
+            if (highlighted) Color(0xFF33234F).copy(alpha = 0.56f) else Color(0xFF202039).copy(alpha = 0.50f),
+            Color(0xFF15253A).copy(alpha = 0.43f),
+            Color(0xFF0D1423).copy(alpha = 0.52f)
         )
     } else {
         listOf(
-            if (highlighted) Color(0xFFF0EFFF).copy(alpha = 0.78f) else Color(0xFFE5EAF5).copy(alpha = 0.74f),
-            Color(0xFFD8E1F0).copy(alpha = 0.66f),
-            Color(0xFFC5D1E4).copy(alpha = 0.70f)
+            if (highlighted) Color(0xFFF0EFFF).copy(alpha = 0.64f) else Color(0xFFE5EAF5).copy(alpha = 0.58f),
+            Color(0xFFD8E1F0).copy(alpha = 0.52f),
+            Color(0xFFC5D1E4).copy(alpha = 0.56f)
         )
     }
-    val edge = if (dark) Color.White.copy(alpha = 0.23f) else Color.White.copy(alpha = 0.68f)
+    val edge = if (dark) Color.White.copy(alpha = 0.18f) else Color.White.copy(alpha = 0.54f)
     val glassStyle = remember(highlighted, shape, dark) {
         GlassStyle.regular.then {
             shape(shape)
@@ -977,11 +966,11 @@ internal fun GlassPanel(
                     refractionStrength = 0f,
                     refractionHeightFraction = 0f,
                     refractionDisplacement = 0.dp,
-                    blurRadius = OpticalSizeValue.Fixed(if (highlighted) 18.dp else 15.dp)
+                    blurRadius = OpticalSizeValue.Fixed(if (highlighted) 24.dp else 20.dp)
                 )
             )
-            specularIntensity(if (highlighted) 0.52f else 0.38f)
-            ambientResponse(0.34f)
+            specularIntensity(if (highlighted) 0.30f else 0.22f)
+            ambientResponse(0.26f)
             edgeSoftness(12.dp)
         }
     }
@@ -1248,7 +1237,7 @@ private fun HomeScreen(
 
     LazyColumn(
         Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 14.dp, bottom = 28.dp),
+        contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 14.dp, bottom = 112.dp),
         verticalArrangement = Arrangement.spacedBy(17.dp)
     ) {
         item {
