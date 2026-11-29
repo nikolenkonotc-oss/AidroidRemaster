@@ -44,6 +44,7 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
@@ -93,12 +94,14 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -120,7 +123,10 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.IntOffset
 import kotlin.math.roundToInt
+import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.sin
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.LocalDensity
@@ -182,6 +188,64 @@ private const val MESSAGE_PRESS_SHRINK_DP = 3f
 private val Violet = Color(0xFF9270F5)
 private val VioletBright = Color(0xFFB69AFF)
 private val Cyan = Color(0xFF77DCEB)
+
+private val LocalAuroraMotionState = staticCompositionLocalOf<State<Float>> {
+    mutableFloatStateOf(0f)
+}
+
+/**
+ * Draws a restrained pearl-white light sweep around a glass surface.
+ * The animation state is read only during drawing, avoiding recomposition of
+ * whole screens while the shared Aurora motion continues in the background.
+ */
+private fun Modifier.auroraEdgeStroke(
+    motion: State<Float>,
+    cornerRadius: androidx.compose.ui.unit.Dp,
+    dark: Boolean,
+    primary: Color,
+    secondary: Color,
+    strokeWidth: androidx.compose.ui.unit.Dp = 1.dp
+): Modifier = drawWithCache {
+    val radiusPx = cornerRadius.toPx()
+    val strokePx = strokeWidth.toPx()
+    onDrawWithContent {
+        drawContent()
+        val phase = motion.value.coerceIn(0f, 1f)
+        val travel = size.width.coerceAtLeast(size.height).coerceAtLeast(1f) * 1.35f
+        val startX = -travel * 0.58f + travel * 1.16f * phase
+        val colors = if (dark) {
+            listOf(
+                Color.White.copy(alpha = 0.46f),
+                primary.copy(alpha = 0.28f),
+                Color.White.copy(alpha = 0.62f),
+                secondary.copy(alpha = 0.24f),
+                Color.White.copy(alpha = 0.48f)
+            )
+        } else {
+            listOf(
+                Color.White.copy(alpha = 0.88f),
+                primary.copy(alpha = 0.25f),
+                Color.White.copy(alpha = 0.96f),
+                secondary.copy(alpha = 0.28f),
+                Color.White.copy(alpha = 0.82f)
+            )
+        }
+        drawRoundRect(
+            brush = Brush.linearGradient(
+                colors = colors,
+                start = Offset(startX, 0f),
+                end = Offset(startX + travel, size.height)
+            ),
+            topLeft = Offset(strokePx / 2f, strokePx / 2f),
+            size = Size(
+                (size.width - strokePx).coerceAtLeast(0f),
+                (size.height - strokePx).coerceAtLeast(0f)
+            ),
+            cornerRadius = CornerRadius((radiusPx - strokePx / 2f).coerceAtLeast(0f)),
+            style = Stroke(width = strokePx)
+        )
+    }
+}
 
 private enum class UiLanguage {
     RU, EN;
@@ -262,6 +326,16 @@ private fun AidroidApp(
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val hazeState = rememberHazeState()
+    val auroraTransition = rememberInfiniteTransition(label = "aidroid-aurora-motion")
+    val auroraMotion = auroraTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 26000, easing = LinearEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "aidroid-aurora-progress"
+    )
 
     // Termux requests RUN_COMMAND from the tool coroutine. Keep the system
     // permission launcher at the app root so navigation cannot dispose it.
@@ -408,7 +482,8 @@ private fun AidroidApp(
     }
 
     MaterialTheme(colorScheme = scheme) {
-        Box(Modifier.fillMaxSize().background(scheme.background)) {
+        CompositionLocalProvider(LocalAuroraMotionState provides auroraMotion) {
+            Box(Modifier.fillMaxSize().background(scheme.background)) {
             AuroraBackdrop(darkTheme, hazeState)
             val pendingAction by agentRunner.pendingAction.collectAsState()
             Scaffold(
@@ -640,6 +715,7 @@ private fun AidroidApp(
                     onConfirm = { agentRunner.resolveAction(action.id, approved = true) }
                 )
             }
+            }
         }
     }
 }
@@ -743,6 +819,7 @@ private fun AgentActionApprovalDialog(
 
 @Composable
 private fun AuroraBackdrop(dark: Boolean, hazeState: HazeState) {
+    val motion = LocalAuroraMotionState.current
     val base = if (dark) Color(0xFF090914) else Color(0xFFF4F2FB)
     val violet = if (dark) Color(0xFF7351C7) else Color(0xFFB7A0F0)
     val aqua = if (dark) Color(0xFF176B79) else Color(0xFFC9B9F4)
@@ -751,6 +828,9 @@ private fun AuroraBackdrop(dark: Boolean, hazeState: HazeState) {
     Canvas(Modifier.fillMaxSize().hazeSource(hazeState).background(base)) {
         val w = size.width
         val h = size.height
+        val phase = motion.value
+        val wave = sin(phase * 2.0 * PI).toFloat()
+        val crossWave = cos(phase * 2.0 * PI).toFloat()
         drawRect(
             brush = Brush.linearGradient(
                 colors = if (dark) listOf(Color(0xFF111023), Color(0xFF0A1420), Color(0xFF100D1C))
@@ -762,23 +842,23 @@ private fun AuroraBackdrop(dark: Boolean, hazeState: HazeState) {
         drawCircle(
             brush = Brush.radialGradient(listOf(violet.copy(alpha = if (dark) 0.38f else 0.085f), Color.Transparent)),
             radius = size.minDimension * 0.78f,
-            center = Offset(w * 0.20f, h * 0.14f)
+            center = Offset(w * (0.20f + wave * 0.045f), h * (0.14f + crossWave * 0.035f))
         )
         drawCircle(
             brush = Brush.radialGradient(listOf(aqua.copy(alpha = if (dark) 0.28f else 0.095f), Color.Transparent)),
             radius = size.minDimension * 0.72f,
-            center = Offset(w * 0.84f, h * 0.69f)
+            center = Offset(w * (0.84f - wave * 0.035f), h * (0.69f + crossWave * 0.05f))
         )
         drawCircle(
             brush = Brush.radialGradient(listOf(rose.copy(alpha = if (dark) 0.20f else 0.075f), Color.Transparent)),
             radius = size.minDimension * 0.60f,
-            center = Offset(w * 0.56f, h * 0.91f)
+            center = Offset(w * (0.56f + crossWave * 0.035f), h * (0.91f - wave * 0.025f))
         )
         drawOval(
             brush = Brush.radialGradient(
                 listOf(Color.White.copy(alpha = if (dark) 0.045f else 0.14f), Color.Transparent)
             ),
-            topLeft = Offset(w * 0.12f, h * 0.42f),
+            topLeft = Offset(w * (0.12f + wave * 0.035f), h * (0.42f + crossWave * 0.025f)),
             size = Size(w * 0.82f, h * 0.34f)
         )
     }
@@ -794,6 +874,7 @@ internal fun GlassPanel(
     content: @Composable BoxScope.() -> Unit
 ) {
     val dark = MaterialTheme.colorScheme.background.red < 0.2f
+    val motion = LocalAuroraMotionState.current
     val targetShadow = shadowElevation ?: if (dark) 8.dp else 4.dp
     val animatedShadow by animateDpAsState(
         targetValue = targetShadow,
@@ -838,6 +919,16 @@ internal fun GlassPanel(
             )
         )
         content()
+        Box(
+            Modifier.matchParentSize().auroraEdgeStroke(
+                motion = motion,
+                cornerRadius = cornerRadius.dp,
+                dark = dark,
+                primary = accent,
+                secondary = MaterialTheme.colorScheme.secondary,
+                strokeWidth = if (highlighted) 1.25.dp else 1.dp
+            )
+        )
     }
 }
 
@@ -852,6 +943,8 @@ private fun LiquidGlassPanel(
     content: @Composable BoxScope.() -> Unit
 ) {
     val accent = MaterialTheme.colorScheme.primary
+    val secondary = MaterialTheme.colorScheme.secondary
+    val motion = LocalAuroraMotionState.current
     val dark = MaterialTheme.colorScheme.background.red < 0.2f
     val shape = RoundedCornerShape(cornerRadius.dp)
     val edgeColor = if (dark) {
@@ -904,6 +997,16 @@ private fun LiquidGlassPanel(
             .border(1.dp, edgeColor.copy(alpha = 0.72f), shape)
     ) {
         content()
+        Box(
+            Modifier.matchParentSize().auroraEdgeStroke(
+                motion = motion,
+                cornerRadius = cornerRadius.dp,
+                dark = dark,
+                primary = accent,
+                secondary = secondary,
+                strokeWidth = 1.15.dp
+            )
+        )
     }
 }
 
@@ -1253,6 +1356,8 @@ private fun AidroidBottomBar(
         Icons.Filled.Settings
     )
     val selectedIndex = screens.indexOf(selectedScreen).coerceAtLeast(0)
+    val edgeMotion = LocalAuroraMotionState.current
+    val edgeDark = MaterialTheme.colorScheme.background.red < 0.2f
     val haptic = LocalHapticFeedback.current
     val currentOnSelect by rememberUpdatedState(onSelect)
     val currentSelectedIndex by rememberUpdatedState(selectedIndex)
@@ -1426,6 +1531,14 @@ private fun AidroidBottomBar(
                                 0.8.dp,
                                 MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
                                 RoundedCornerShape(20.dp)
+                            )
+                            .auroraEdgeStroke(
+                                motion = edgeMotion,
+                                cornerRadius = 20.dp,
+                                dark = edgeDark,
+                                primary = MaterialTheme.colorScheme.primary,
+                                secondary = MaterialTheme.colorScheme.secondary,
+                                strokeWidth = 1.15.dp
                             )
                     )
 
