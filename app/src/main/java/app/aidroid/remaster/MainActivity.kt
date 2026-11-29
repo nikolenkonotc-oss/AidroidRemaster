@@ -927,7 +927,6 @@ internal fun GlassPanel(
 ) {
     val dark = MaterialTheme.colorScheme.background.red < 0.2f
     val motion = LocalAuroraMotionState.current
-    val hazeState = LocalAuroraHazeState.current
     val targetShadow = shadowElevation ?: if (dark) 13.dp else 9.dp
     val animatedShadow by animateDpAsState(
         targetValue = targetShadow,
@@ -973,23 +972,14 @@ internal fun GlassPanel(
             edgeSoftness(12.dp)
         }
     }
-    val hazeModifier = hazeState?.let {
-        Modifier.hazeGlass(
-            input = HazeInput.Sources(it),
-            style = glassStyle,
-            expandLayerBounds = false,
-            interactionTransformTarget = GlassTransformTarget.MaterialOnly,
-            interactionTransformPivot = GlassTransformPivot.Pointer,
-            interactionReducedMotionPolicy = GlassReducedMotionPolicy.System
-        )
-    } ?: Modifier
-
     Box(
         modifier = modifier
             .shadow(panelShadow, shape, clip = false)
             .clip(shape)
             .background(Brush.linearGradient(panelColors))
-            .then(hazeModifier)
+            // Keep this card surface as a single rounded Compose layer.
+            // Applying Haze glass here creates a rectangular offscreen patch
+            // inside the rounded card on affected Android renderers.
             .clip(shape)
             .border(1.dp, edge, shape)
     ) {
