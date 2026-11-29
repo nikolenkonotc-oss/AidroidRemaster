@@ -456,7 +456,8 @@ private fun AidroidApp(
         }.collect { value = it }
     }
 
-    val scheme = darkColorScheme(
+    val scheme = if (darkTheme) {
+        darkColorScheme(
             primary = Color(0xFFD4C0FF),
             onPrimary = Color(0xFF21183C),
             secondary = Color(0xFF79F0E6),
@@ -469,6 +470,25 @@ private fun AidroidApp(
             primaryContainer = Color(0xFF393653),
             onPrimaryContainer = Color(0xFFF0EBFF)
         )
+    } else {
+        lightColorScheme(
+            primary = Color(0xFF6554C8),
+            onPrimary = Color.White,
+            secondary = Color(0xFF397E91),
+            background = Color(0xFF9DAAC0),
+            surface = Color(0xFFE7ECF6),
+            surfaceVariant = Color(0xFFD1DAEA),
+            onBackground = Color(0xFF1D2434),
+            onSurface = Color(0xFF202638),
+            onSurfaceVariant = Color(0xFF4C566B),
+            outline = Color(0xFF65718A),
+            outlineVariant = Color(0xFFC6D0E2),
+            primaryContainer = Color(0xFFE8E5FC),
+            onPrimaryContainer = Color(0xFF2B245A),
+            errorContainer = Color(0xFFFFE8EC),
+            onErrorContainer = Color(0xFF5A1728)
+        )
+    }
 
     MaterialTheme(colorScheme = scheme) {
         SideEffect {
@@ -480,8 +500,8 @@ private fun AidroidApp(
                     window.isNavigationBarContrastEnforced = false
                 }
                 WindowCompat.getInsetsController(window, window.decorView).apply {
-                    isAppearanceLightStatusBars = false
-                    isAppearanceLightNavigationBars = false
+                    isAppearanceLightStatusBars = !darkTheme
+                    isAppearanceLightNavigationBars = !darkTheme
                 }
             }
         }
@@ -1445,6 +1465,7 @@ private fun QuickCard(
     }
 }
 @Composable
+@Composable
 private fun AidroidBottomBar(
     selectedScreen: Screen,
     hazeState: HazeState,
@@ -1464,81 +1485,68 @@ private fun AidroidBottomBar(
     Box(
         Modifier.fillMaxWidth()
             .navigationBarsPadding()
-            .padding(horizontal = 13.dp, vertical = 6.dp)
+            .padding(horizontal = 12.dp, vertical = 5.dp)
     ) {
-        // One continuous Liquid Glass dock. Individual destinations stay transparent:
-        // no cards, square tiles, opaque button backgrounds or nested surfaces.
         LiquidGlassPanel(
             hazeState = hazeState,
             modifier = Modifier.fillMaxWidth(),
-            cornerRadius = 30,
+            cornerRadius = 29,
             shadowElevation = 8.dp
         ) {
             Row(
                 Modifier.fillMaxWidth()
-                    .height(68.dp)
-                    .padding(horizontal = 7.dp, vertical = 4.dp),
+                    .height(66.dp)
+                    .padding(horizontal = 5.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 screens.forEachIndexed { index, screen ->
                     val selected = selectedScreen == screen
-                    val tint by animateColorAsState(
+                    val iconTint by animateColorAsState(
                         targetValue = if (selected) MaterialTheme.colorScheme.primary
-                        else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.82f),
+                        else MaterialTheme.colorScheme.onSurfaceVariant,
                         animationSpec = tween(180, easing = FastOutSlowInEasing),
-                        label = "bottom-tab-tint-${screen.name.lowercase()}"
+                        label = "nav-icon-tint"
                     )
-                    val iconScale by animateFloatAsState(
-                        targetValue = if (selected) 1.10f else 1f,
-                        animationSpec = spring(dampingRatio = 0.68f, stiffness = 520f),
-                        label = "bottom-tab-scale-${screen.name.lowercase()}"
+                    val labelTint by animateColorAsState(
+                        targetValue = if (selected) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                        animationSpec = tween(180, easing = FastOutSlowInEasing),
+                        label = "nav-label-tint"
                     )
-                    val markerWidth by animateDpAsState(
-                        targetValue = if (selected) 17.dp else 0.dp,
-                        animationSpec = tween(190, easing = FastOutSlowInEasing),
-                        label = "bottom-tab-marker-${screen.name.lowercase()}"
-                    )
-
                     Column(
                         Modifier.weight(1f)
                             .fillMaxHeight()
-                            .clip(RoundedCornerShape(20.dp))
-                            .clickable(interactionSource = null, indication = null) {
+                            .clip(RoundedCornerShape(24.dp))
+                            .clickable(
+                                interactionSource = null,
+                                indication = null
+                            ) {
                                 if (!selected) {
                                     haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
                                     onSelect(screen)
                                 }
-                            },
+                            }
+                            .padding(horizontal = 1.dp, vertical = 6.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center
                     ) {
                         Icon(
                             icons[index],
                             contentDescription = screen.localizedLabel(language),
-                            tint = tint,
-                            modifier = Modifier.size(22.dp).graphicsLayer {
-                                scaleX = iconScale
-                                scaleY = iconScale
-                            }
+                            tint = iconTint,
+                            modifier = Modifier.size(22.dp)
                         )
                         Spacer(Modifier.height(4.dp))
                         Text(
                             screen.localizedLabel(language),
-                            color = tint,
+                            color = labelTint,
                             fontSize = 9.5.sp,
-                            letterSpacing = (-0.18).sp,
-                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                            letterSpacing = (-0.15).sp,
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                             maxLines = 1,
                             softWrap = false,
                             overflow = TextOverflow.Ellipsis,
                             textAlign = androidx.compose.ui.text.style.TextAlign.Center
-                        )
-                        Spacer(Modifier.height(3.dp))
-                        Box(
-                            Modifier.width(markerWidth)
-                                .height(2.dp)
-                                .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.88f))
                         )
                     }
                 }
