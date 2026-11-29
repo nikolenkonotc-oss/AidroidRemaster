@@ -983,21 +983,6 @@ internal fun GlassPanel(
             .clip(shape)
             .border(1.dp, edge, shape)
     ) {
-        // A rounded inner sheen, clipped independently to prevent square glass patches.
-        Box(
-            Modifier.matchParentSize()
-                .clip(shape)
-                .background(
-                    Brush.linearGradient(
-                        listOf(
-                            Color.White.copy(alpha = if (dark) 0.075f else 0.30f),
-                            accent.copy(alpha = if (dark) 0.065f else 0.09f),
-                            Color.Transparent,
-                            secondary.copy(alpha = if (dark) 0.045f else 0.07f)
-                        )
-                    )
-                )
-        )
         content()
         Box(
             Modifier.matchParentSize().auroraEdgeStroke(
