@@ -1465,7 +1465,6 @@ private fun QuickCard(
     }
 }
 @Composable
-@Composable
 private fun AidroidBottomBar(
     selectedScreen: Screen,
     hazeState: HazeState,
