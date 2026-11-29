@@ -9,6 +9,7 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -45,6 +46,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -57,7 +60,7 @@ import app.aidroid.remaster.Screen
 @Composable
 fun ModernAuroraBackdrop(dark: Boolean) {
     val transition = rememberInfiniteTransition(label = "modern-aurora")
-    val phase by transition.animateFloat(
+    val phase = transition.animateFloat(
         initialValue = 0f,
         targetValue = 1f,
         animationSpec = infiniteRepeatable(
@@ -75,7 +78,7 @@ fun ModernAuroraBackdrop(dark: Boolean) {
         val w = size.width
         val h = size.height
         val minSide = size.minDimension
-        val drift = phase * 2f - 1f
+        val drift = phase.value * 2f - 1f
         drawRect(
             Brush.linearGradient(
                 if (dark) listOf(Color(0xFF080A16), Color(0xFF11162A), Color(0xFF080A15))
@@ -245,7 +248,7 @@ fun ModernBottomNavigation(
                         destination.icon,
                         contentDescription = if (isRussian) destination.russian else destination.english,
                         tint = tint,
-                        modifier = Modifier.size(21.dp).then(Modifier)
+                        modifier = Modifier.size(21.dp).graphicsLayer { scaleX = scale; scaleY = scale }
                     )
                     Spacer(Modifier.height(3.dp))
                     Text(
