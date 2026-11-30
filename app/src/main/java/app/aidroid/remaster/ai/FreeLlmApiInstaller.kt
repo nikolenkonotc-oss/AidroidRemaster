@@ -133,13 +133,12 @@ internal class FreeLlmApiInstaller(
         onProgress("Устанавливаю Node.js и Git в Termux…")
         managedCommand(
             // Recover an interrupted Termux package transaction before any
-            // repository refresh or upgrade. A previous setup attempt can be
-            // terminated by Android while dpkg is unpacking/configuring packages;
-            // in that state every later apt operation fails until configuration
-            // is completed. Let apt repair dependencies and wait for both its
-            // frontend and dpkg locks before invoking dpkg's final configure pass.
+            // apt operation. dpkg itself reports that --configure -a must run
+            // first; running apt --fix-broken before it simply repeats the same
+            // "dpkg was interrupted" failure. Then let apt repair dependencies
+            // and wait for its frontend/dpkg locks before refreshing packages.
             // Termux is rolling: upgrade first, then reinstall a matching runtime.
-            """apt-get -o APT::Get::Lock::Timeout=300 -o DPkg::Lock::Timeout=300 --fix-broken install -y && dpkg --configure -a && apt-get -o APT::Get::Lock::Timeout=300 -o DPkg::Lock::Timeout=300 update && apt-get -o APT::Get::Lock::Timeout=300 -o DPkg::Lock::Timeout=300 upgrade -y && apt-get -o APT::Get::Lock::Timeout=300 -o DPkg::Lock::Timeout=300 install -y --reinstall libc++ nodejs-lts git && node -e 'const [major,minor]=process.versions.node.split(".").map(Number); if (major < 22 || (major === 22 && minor < 13) || major >= 25) { console.error("FreeLLMAPI требует Node.js 22.13–24.x"); process.exit(22); } console.log("Node.js " + process.version)'""",
+            """dpkg --configure -a && apt-get -o APT::Get::Lock::Timeout=300 -o DPkg::Lock::Timeout=300 --fix-broken install -y && apt-get -o APT::Get::Lock::Timeout=300 -o DPkg::Lock::Timeout=300 update && apt-get -o APT::Get::Lock::Timeout=300 -o DPkg::Lock::Timeout=300 upgrade -y && apt-get -o APT::Get::Lock::Timeout=300 -o DPkg::Lock::Timeout=300 install -y --reinstall libc++ nodejs-lts git && node -e 'const [major,minor]=process.versions.node.split(".").map(Number); if (major < 22 || (major === 22 && minor < 13) || major >= 25) { console.error("FreeLLMAPI требует Node.js 22.13–24.x"); process.exit(22); } console.log("Node.js " + process.version)'""",
             timeoutMs = 15 * 60 * 1000L
         )
     }
