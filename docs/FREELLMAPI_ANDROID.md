@@ -5,7 +5,7 @@ Aidroid Remaster can provision the upstream FreeLLMAPI router locally on Android
 ## What setup automates
 
 - Checks the local FreeLLMAPI endpoint.
-- Installs Node.js LTS and Git in Termux when required.
+- Updates installed Termux packages, reinstalls `libc++`, Node.js LTS, and Git, then verifies Node can actually start (not merely that its executable exists). This repairs stale native-library combinations such as `CANNOT LINK EXECUTABLE: __hash_memory`.
 - Clones or safely fast-forward updates the upstream FreeLLMAPI repository in `~/aidroid/freellmapi`.
 - Installs npm dependencies and generates a private `.env` file with a random encryption key.
 - Binds FreeLLMAPI to `127.0.0.1:3001`, never to the public network.
