@@ -8,6 +8,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -40,6 +41,43 @@ fun ProviderModelsScreen(manager: ProviderManager) {
     var editTarget by remember { mutableStateOf<ProviderConfig?>(null) }
     var status by remember { mutableStateOf<String?>(null) }
     var editorRequiresApiKey by remember { mutableStateOf(false) }
+    var modelCategory by remember { mutableStateOf("all") }
+    var modelSearch by remember { mutableStateOf("") }
+
+    fun isLocalProvider(provider: ProviderConfig): Boolean {
+        if (provider.type == ProviderType.OLLAMA) return true
+        val host = runCatching { java.net.URI(provider.baseUrl).host?.lowercase() }.getOrNull().orEmpty()
+        return host == "localhost" || host == "127.0.0.1" || host == "::1" ||
+            host.endsWith(".local") || host.startsWith("192.168.") || host.startsWith("10.") ||
+            Regex("^172\\.(1[6-9]|2[0-9]|3[01])\\..*").matches(host)
+    }
+
+    fun isFreeProvider(provider: ProviderConfig): Boolean =
+        provider.type == ProviderType.FREELLMAPI ||
+            provider.name.contains("free", ignoreCase = true) ||
+            provider.model.contains("free", ignoreCase = true)
+
+    val modelCategoryCounts = mapOf(
+        "all" to providers.size,
+        "free" to providers.count(::isFreeProvider),
+        "cloud" to providers.count { !isLocalProvider(it) },
+        "local" to providers.count(::isLocalProvider)
+    )
+    val filteredProviders = providers.filter { provider ->
+        val categoryMatches = when (modelCategory) {
+            "free" -> isFreeProvider(provider)
+            "cloud" -> !isLocalProvider(provider)
+            "local" -> isLocalProvider(provider)
+            else -> true
+        }
+        val query = modelSearch.trim()
+        val searchMatches = query.isBlank() ||
+            provider.name.contains(query, ignoreCase = true) ||
+            provider.model.contains(query, ignoreCase = true) ||
+            provider.baseUrl.contains(query, ignoreCase = true) ||
+            provider.type.displayName().contains(query, ignoreCase = true)
+        categoryMatches && searchMatches
+    }
 
     fun refresh() {
         providers = manager.providers()
@@ -72,11 +110,45 @@ fun ProviderModelsScreen(manager: ProviderManager) {
             )
         }
 
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            listOf(
+                "all" to "Все",
+                "free" to "Бесплатные",
+                "cloud" to "Облачные",
+                "local" to "Локальные"
+            ).forEach { (key, label) ->
+                FilterChip(
+                    selected = modelCategory == key,
+                    onClick = { modelCategory = key },
+                    label = { Text("$label · ${modelCategoryCounts[key] ?: 0}") }
+                )
+            }
+        }
+        OutlinedTextField(
+            value = modelSearch,
+            onValueChange = { modelSearch = it },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+            label = { Text("Поиск подключений") },
+            placeholder = { Text("Название, модель или адрес сервера") }
+        )
+        Text(
+            "${filteredProviders.size} подключений",
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.labelSmall
+        )
+
+        if (modelCategory == "all" || modelCategory == "free") {
         FreeLlmApiSetupCard(
             manager = manager,
             onConnected = { refresh(); status = "FreeLLMAPI подключён и назначен основным маршрутом." }
         )
+        }
 
+        if (modelCategory == "all" || modelCategory == "free") {
         GlassPanel(modifier = Modifier.fillMaxWidth(), cornerRadius = 24) {
             Column(Modifier.fillMaxWidth().padding(17.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
@@ -125,6 +197,9 @@ fun ProviderModelsScreen(manager: ProviderManager) {
             }
         }
 
+        }
+
+        if (modelCategory != "free") {
         GlassPanel(modifier = Modifier.fillMaxWidth(), cornerRadius = 24) {
             Column(Modifier.fillMaxWidth().padding(17.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("ПОДДЕРЖИВАЕМЫЕ ПОДКЛЮЧЕНИЯ", style = MaterialTheme.typography.labelSmall,
@@ -171,17 +246,26 @@ fun ProviderModelsScreen(manager: ProviderManager) {
             }
         }
 
-        if (providers.isEmpty()) {
+        }
+
+        if (filteredProviders.isEmpty()) {
             GlassPanel(modifier = Modifier.fillMaxWidth(), cornerRadius = 24) {
                 Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Провайдеры ещё не добавлены", fontWeight = FontWeight.SemiBold)
-                    Text("Добавь API-подключение или локальный сервер, чтобы получать ответы прямо в чатах.",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                    Text(
+                        if (providers.isEmpty()) "Подключений пока нет" else "Ничего не найдено",
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        if (providers.isEmpty()) "Добавь API-подключение или локальный сервер, чтобы получать ответы прямо в чатах."
+                        else "Измени запрос или выбери другую категорию.",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodySmall
+                    )
                 }
             }
         }
 
-        providers.forEach { provider ->
+        filteredProviders.forEach { provider ->
             val active = provider.id == activeId
             GlassPanel(modifier = Modifier.fillMaxWidth(), cornerRadius = 23, highlighted = active) {
                 Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -504,6 +588,8 @@ fun AgentWorkspaceScreen(manager: ProviderManager) {
     var imageEditModel by remember { mutableStateOf(preferences.imageEditModel) }
     var codeRunnerUrl by remember { mutableStateOf(preferences.codeRunnerUrl) }
     var endpointError by remember { mutableStateOf<String?>(null) }
+    var workspaceCategory by remember { mutableStateOf("overview") }
+    var workspaceSearch by remember { mutableStateOf("") }
     var allFilesAccess by remember { mutableStateOf(android.os.Environment.isExternalStorageManager()) }
     val lifecycleOwner = LocalLifecycleOwner.current
 
@@ -589,6 +675,66 @@ fun AgentWorkspaceScreen(manager: ProviderManager) {
             )
         }
 
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            OutlinedTextField(
+                value = workspaceSearch,
+                onValueChange = { value ->
+                    workspaceSearch = value
+                    val query = value.trim().lowercase()
+                    val destination = when {
+                        query.isBlank() -> null
+                        listOf("android", "файл", "папк", "батар", "экран", "громк", "termux", "устройств", "прилож").any { it in query } -> "android"
+                        listOf("калькуля", "время", "изображ", "анализ", "голос", "инструмент").any { it in query } -> "tools"
+                        listOf("интернет", "поиск", "tavily", "brave", "web").any { it in query } -> "internet"
+                        listOf("код", "piston", "python", "javascript", "сервер").any { it in query } -> "code"
+                        listOf("инструк", "prompt", "специал", "поведен").any { it in query } -> "instructions"
+                        listOf("модель", "провайдер", "reasoning", "размыш", "актив").any { it in query } -> "overview"
+                        else -> null
+                    }
+                    if (destination != null) workspaceCategory = destination
+                },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                label = { Text("Поиск по настройкам агента") },
+                placeholder = { Text("Файлы, Android, интернет, код, модель…") }
+            )
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                listOf(
+                    "overview" to "Обзор",
+                    "android" to "Android",
+                    "tools" to "Инструменты",
+                    "internet" to "Интернет",
+                    "code" to "Код",
+                    "instructions" to "Инструкции"
+                ).forEach { (key, label) ->
+                    FilterChip(
+                        selected = workspaceCategory == key,
+                        onClick = { workspaceCategory = key },
+                        label = { Text(label) }
+                    )
+                }
+            }
+            if (workspaceSearch.isNotBlank()) {
+                Text(
+                    "Раздел: " + when (workspaceCategory) {
+                        "android" -> "Android и доступы"
+                        "tools" -> "Инструменты агента"
+                        "internet" -> "Интернет и поиск"
+                        "code" -> "Выполнение кода"
+                        "instructions" -> "Инструкции агента"
+                        else -> "Основные параметры"
+                    },
+                    color = MaterialTheme.colorScheme.secondary,
+                    style = MaterialTheme.typography.labelSmall
+                )
+            }
+        }
+
+        when (workspaceCategory) {
+            "overview" -> {
         GlassPanel(modifier = Modifier.fillMaxWidth(), cornerRadius = 24) {
             Column(Modifier.fillMaxWidth().padding(17.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                 Text(
@@ -664,6 +810,8 @@ fun AgentWorkspaceScreen(manager: ProviderManager) {
             }
         }
 
+            }
+            "android" -> {
         GlassPanel(modifier = Modifier.fillMaxWidth(), cornerRadius = 24) {
             Column(Modifier.fillMaxWidth().padding(17.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
@@ -823,6 +971,13 @@ fun AgentWorkspaceScreen(manager: ProviderManager) {
                     style = MaterialTheme.typography.bodySmall
                 )
                 Divider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.18f))
+            }
+        }
+
+            }
+            "tools" -> {
+        GlassPanel(modifier = Modifier.fillMaxWidth(), cornerRadius = 24) {
+            Column(Modifier.fillMaxWidth().padding(17.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
                     "ОСТАЛЬНЫЕ ИНСТРУМЕНТЫ",
                     color = MaterialTheme.colorScheme.secondary,
@@ -987,6 +1142,8 @@ fun AgentWorkspaceScreen(manager: ProviderManager) {
             }
         }
 
+            }
+            "internet" -> {
         GlassPanel(modifier = Modifier.fillMaxWidth(), cornerRadius = 24) {
             Column(Modifier.fillMaxWidth().padding(17.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                 Text("ПОИСК В ИНТЕРНЕТЕ", fontWeight = FontWeight.Bold)
@@ -1064,6 +1221,8 @@ fun AgentWorkspaceScreen(manager: ProviderManager) {
             }
         }
 
+            }
+            "code" -> {
         GlassPanel(modifier = Modifier.fillMaxWidth(), cornerRadius = 24) {
             Column(Modifier.fillMaxWidth().padding(17.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                 Text("СЕРВЕР ВЫПОЛНЕНИЯ КОДА", fontWeight = FontWeight.Bold)
@@ -1101,6 +1260,8 @@ fun AgentWorkspaceScreen(manager: ProviderManager) {
             }
         }
 
+            }
+            "instructions" -> {
         GlassPanel(modifier = Modifier.fillMaxWidth(), cornerRadius = 24) {
             Column(Modifier.fillMaxWidth().padding(17.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("ИНСТРУКЦИИ АГЕНТА", fontWeight = FontWeight.Bold)
@@ -1119,6 +1280,9 @@ fun AgentWorkspaceScreen(manager: ProviderManager) {
                 )
             }
         }
+            }
+        }
+
         AnimatedVisibility(savedNotice != null, enter = fadeIn(), exit = fadeOut()) {
             Text(savedNotice.orEmpty(), color = MaterialTheme.colorScheme.secondary,
                 style = MaterialTheme.typography.labelMedium)
@@ -1140,6 +1304,14 @@ private fun ToolPreferenceRow(
         }
         Switch(checked = checked, onCheckedChange = onChecked)
     }
+}
+
+private fun ProviderConfig.isLocalEndpoint(): Boolean {
+    if (type == ProviderType.OLLAMA) return true
+    val host = runCatching { java.net.URI(baseUrl).host?.lowercase() }.getOrNull().orEmpty()
+    return host == "localhost" || host == "127.0.0.1" || host == "::1" ||
+        host.endsWith(".local") || host.startsWith("192.168.") || host.startsWith("10.") ||
+        Regex("^172\\.(1[6-9]|2[0-9]|3[01])\\..*").matches(host)
 }
 
 private fun ProviderType.displayName(): String = when (this) {
