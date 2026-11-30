@@ -20,46 +20,6 @@ class ProviderHttpClient {
         .build()
     private val json = Json { ignoreUnknownKeys = true }
 
-    /**
-     * Reads OVHcloud's public catalog and keeps currently available chat LLMs
-     * that expose an anonymous rate limit. This is separate from the inference
-     * /v1/models endpoint, which may return only a subset.
-     */
-    suspend fun listOvhAnonymousModels(): List<AvailableModel> = withContext(Dispatchers.IO) {
-        val request = Request.Builder()
-            .url(OVH_CATALOG_URL)
-            .get()
-            .build()
-        http.newCall(request).execute().use { response ->
-            val body = response.body?.string().orEmpty()
-            if (!response.isSuccessful) {
-                throw IllegalStateException("OVHcloud catalog returned HTTP ${response.code}.")
-            }
-            val catalog = runCatching { json.parseToJsonElement(body).jsonArray }
-                .getOrElse { throw IllegalStateException("OVHcloud returned an unknown catalog format.") }
-            catalog.mapNotNull { item ->
-                val entry = item.jsonObject
-                if (entry["available"]?.jsonPrimitive?.booleanOrNull != true) return@mapNotNull null
-                val category = entry["category"]?.jsonPrimitive?.contentOrNull.orEmpty()
-                if (!category.contains("LLM", ignoreCase = true) ||
-                    category.contains("Guard", ignoreCase = true)
-                ) return@mapNotNull null
-                val anonymousLimit = entry["metadata"]?.jsonObject
-                    ?.get("usage_information")?.jsonObject
-                    ?.get("rate_limit")?.jsonObject
-                    ?.get("rate_limit_api_anonymous")
-                    ?: return@mapNotNull null
-                if (anonymousLimit == JsonNull || anonymousLimit.toString() in setOf("0", "false")) {
-                    return@mapNotNull null
-                }
-                val id = entry["id"]?.jsonPrimitive?.contentOrNull
-                    ?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
-                val name = entry["name"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() } ?: id
-                AvailableModel(id = id, displayName = "$name · $category")
-            }.distinctBy { it.id }.sortedBy { it.displayName.lowercase() }
-        }
-    }
-
     suspend fun listModels(config: ProviderConfig, apiKey: String?): List<AvailableModel> =
         withContext(Dispatchers.IO) {
             val url = when (config.type) {
@@ -594,7 +554,6 @@ class ProviderHttpClient {
 
     private companion object {
         const val ANTHROPIC_VERSION = "2023-06-01"
-        const val OVH_CATALOG_URL = "https://catalog.endpoints.ai.ovh.net/rest/v1/models_v2"
         val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
     }
 }
