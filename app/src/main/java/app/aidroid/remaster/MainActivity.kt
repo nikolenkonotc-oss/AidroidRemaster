@@ -161,6 +161,7 @@ import app.aidroid.remaster.data.local.MessageEntity
 import app.aidroid.remaster.ui.fixedDimensionScale
 import app.aidroid.remaster.ui.MarkdownMessageBlock
 import app.aidroid.remaster.ui.parseMarkdownMessage
+import app.aidroid.remaster.ui.withSoftBreakOpportunities
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -3575,11 +3576,12 @@ private fun MarkdownCodeBlock(language: String, code: String) {
             }
             SelectionContainer {
                 Text(
-                    code.ifBlank { " " },
-                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    code.ifBlank { " " }.withSoftBreakOpportunities(18),
+                    modifier = Modifier.fillMaxWidth(),
                     color = MaterialTheme.colorScheme.onSurface,
                     fontFamily = FontFamily.Monospace,
-                    style = MaterialTheme.typography.bodySmall.copy(lineHeight = 19.sp)
+                    style = MaterialTheme.typography.bodySmall.copy(lineHeight = 19.sp),
+                    softWrap = true
                 )
             }
         }
@@ -3600,20 +3602,20 @@ private fun buildMessageAnnotatedString(
 ): AnnotatedString = buildAnnotatedString {
     var cursor = 0
     inlineMarkdownPattern.findAll(text).forEach { match ->
-        append(text.substring(cursor, match.range.first))
+        append(text.substring(cursor, match.range.first).withSoftBreakOpportunities())
         val groups = match.groupValues
         when {
-            groups[2].isNotEmpty() -> withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(groups[2]) }
-            groups[3].isNotEmpty() -> withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(groups[3]) }
-            groups[4].isNotEmpty() -> withStyle(SpanStyle(fontStyle = androidx.compose.ui.text.font.FontStyle.Italic)) { append(groups[4]) }
-            groups[5].isNotEmpty() -> withStyle(SpanStyle(fontStyle = androidx.compose.ui.text.font.FontStyle.Italic)) { append(groups[5]) }
+            groups[2].isNotEmpty() -> withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(groups[2].withSoftBreakOpportunities()) }
+            groups[3].isNotEmpty() -> withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(groups[3].withSoftBreakOpportunities()) }
+            groups[4].isNotEmpty() -> withStyle(SpanStyle(fontStyle = androidx.compose.ui.text.font.FontStyle.Italic)) { append(groups[4].withSoftBreakOpportunities()) }
+            groups[5].isNotEmpty() -> withStyle(SpanStyle(fontStyle = androidx.compose.ui.text.font.FontStyle.Italic)) { append(groups[5].withSoftBreakOpportunities()) }
             groups[6].isNotEmpty() -> withStyle(
                 SpanStyle(
                     fontFamily = FontFamily.Monospace,
                     background = codeBackground,
                     color = codeForeground
                 )
-            ) { append(groups[6]) }
+            ) { append(groups[6].withSoftBreakOpportunities()) }
             groups[7].isNotEmpty() && groups[8].isNotEmpty() -> {
                 val url = groups[8].trimEnd('.', ',', '!', '?', ';', ':', ')', ']', '}')
                 appendMarkdownLink(groups[7], url, linkColor, onOpenLink)
@@ -3631,7 +3633,7 @@ private fun buildMessageAnnotatedString(
         }
         cursor = match.range.last + 1
     }
-    append(text.substring(cursor))
+    append(text.substring(cursor).withSoftBreakOpportunities())
 }
 
 private fun androidx.compose.ui.text.AnnotatedString.Builder.appendMarkdownLink(
@@ -3652,7 +3654,7 @@ private fun androidx.compose.ui.text.AnnotatedString.Builder.appendMarkdownLink(
     ) { clicked ->
         onOpenLink((clicked as LinkAnnotation.Url).url)
     }
-    withLink(link) { append(label) }
+    withLink(link) { append(label.withSoftBreakOpportunities()) }
 }
 
 @Composable

@@ -7,6 +7,11 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.core.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -25,6 +30,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
@@ -110,23 +116,17 @@ fun ProviderModelsScreen(manager: ProviderManager) {
             )
         }
 
-        Row(
-            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            listOf(
-                "all" to "Все",
-                "free" to "Бесплатные",
-                "cloud" to "Облачные",
-                "local" to "Локальные"
-            ).forEach { (key, label) ->
-                FilterChip(
-                    selected = modelCategory == key,
-                    onClick = { modelCategory = key },
-                    label = { Text("$label · ${modelCategoryCounts[key] ?: 0}") }
-                )
-            }
-        }
+        AnimatedCategoryTabs(
+            items = listOf(
+                ProviderScreenTab("all", "Все", modelCategoryCounts["all"] ?: 0),
+                ProviderScreenTab("free", "Бесплатные", modelCategoryCounts["free"] ?: 0),
+                ProviderScreenTab("cloud", "Облачные", modelCategoryCounts["cloud"] ?: 0),
+                ProviderScreenTab("local", "Локальные", modelCategoryCounts["local"] ?: 0)
+            ),
+            selectedKey = modelCategory,
+            columns = 4,
+            onSelected = { modelCategory = it }
+        )
         OutlinedTextField(
             value = modelSearch,
             onValueChange = { modelSearch = it },
@@ -698,25 +698,19 @@ fun AgentWorkspaceScreen(manager: ProviderManager) {
                 label = { Text("Поиск по настройкам агента") },
                 placeholder = { Text("Файлы, Android, интернет, код, модель…") }
             )
-            Row(
-                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                listOf(
-                    "overview" to "Обзор",
-                    "android" to "Android",
-                    "tools" to "Инструменты",
-                    "internet" to "Интернет",
-                    "code" to "Код",
-                    "instructions" to "Инструкции"
-                ).forEach { (key, label) ->
-                    FilterChip(
-                        selected = workspaceCategory == key,
-                        onClick = { workspaceCategory = key },
-                        label = { Text(label) }
-                    )
-                }
-            }
+            AnimatedCategoryTabs(
+                items = listOf(
+                    ProviderScreenTab("overview", "Обзор"),
+                    ProviderScreenTab("android", "Android"),
+                    ProviderScreenTab("tools", "Инструменты"),
+                    ProviderScreenTab("internet", "Интернет"),
+                    ProviderScreenTab("code", "Код"),
+                    ProviderScreenTab("instructions", "Инструкции")
+                ),
+                selectedKey = workspaceCategory,
+                columns = 3,
+                onSelected = { workspaceCategory = it }
+            )
             if (workspaceSearch.isNotBlank()) {
                 Text(
                     "Раздел: " + when (workspaceCategory) {
@@ -1303,6 +1297,101 @@ private fun ToolPreferenceRow(
             Text(description, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
         }
         Switch(checked = checked, onCheckedChange = onChecked)
+    }
+}
+
+
+private data class ProviderScreenTab(
+    val key: String,
+    val label: String,
+    val count: Int? = null
+)
+
+@Composable
+private fun AnimatedCategoryTabs(
+    items: List<ProviderScreenTab>,
+    selectedKey: String,
+    columns: Int,
+    onSelected: (String) -> Unit
+) {
+    val safeColumns = columns.coerceAtLeast(1)
+    Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+        items.chunked(safeColumns).forEach { rowItems ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(7.dp)
+            ) {
+                rowItems.forEach { item ->
+                    val selected = item.key == selectedKey
+                    val containerColor by animateColorAsState(
+                        targetValue = if (selected) {
+                            MaterialTheme.colorScheme.primary.copy(alpha = 0.19f)
+                        } else {
+                            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.30f)
+                        },
+                        animationSpec = tween(durationMillis = 190),
+                        label = "category-container-${item.key}"
+                    )
+                    val contentColor by animateColorAsState(
+                        targetValue = if (selected) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                        animationSpec = tween(durationMillis = 190),
+                        label = "category-content-${item.key}"
+                    )
+                    val borderColor by animateColorAsState(
+                        targetValue = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.46f)
+                        else MaterialTheme.colorScheme.outline.copy(alpha = 0.15f),
+                        animationSpec = tween(durationMillis = 190),
+                        label = "category-border-${item.key}"
+                    )
+                    val scale by animateFloatAsState(
+                        targetValue = if (selected) 1f else 0.985f,
+                        animationSpec = spring(dampingRatio = 0.82f, stiffness = 620f),
+                        label = "category-scale-${item.key}"
+                    )
+                    Surface(
+                        onClick = { onSelected(item.key) },
+                        modifier = Modifier.weight(1f)
+                            .height(if (item.count == null) 43.dp else 49.dp)
+                            .graphicsLayer {
+                                scaleX = scale
+                                scaleY = scale
+                            },
+                        shape = RoundedCornerShape(15.dp),
+                        color = containerColor,
+                        contentColor = contentColor,
+                        border = BorderStroke(1.dp, borderColor)
+                    ) {
+                        Column(
+                            modifier = Modifier.fillMaxSize().padding(horizontal = 3.dp, vertical = 4.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center
+                        ) {
+                            Text(
+                                item.label,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontSize = 10.5.sp,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                            )
+                            item.count?.let { count ->
+                                Text(
+                                    count.toString(),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontSize = 9.sp,
+                                    color = contentColor.copy(alpha = 0.76f)
+                                )
+                            }
+                        }
+                    }
+                }
+                repeat((safeColumns - rowItems.size).coerceAtLeast(0)) {
+                    Spacer(Modifier.weight(1f))
+                }
+            }
+        }
     }
 }
 

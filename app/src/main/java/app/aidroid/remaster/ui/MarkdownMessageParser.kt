@@ -124,3 +124,34 @@ internal fun parseMarkdownMessage(source: String): List<MarkdownMessageBlock> {
     }
     return result
 }
+
+
+/**
+ * Adds invisible break opportunities inside unusually long tokens. This keeps
+ * URLs, hashes and provider error strings inside the available chat width.
+ */
+internal fun String.withSoftBreakOpportunities(maxRunLength: Int = 24): String {
+    require(maxRunLength > 0) { "maxRunLength must be positive" }
+    if (isEmpty()) return this
+
+    val result = StringBuilder(length + length / maxRunLength)
+    var index = 0
+    var runLength = 0
+    while (index < length) {
+        val codePoint = codePointAt(index)
+        val charCount = Character.charCount(codePoint)
+        if (Character.isWhitespace(codePoint) || codePoint == 0x200B) {
+            result.appendCodePoint(codePoint)
+            runLength = 0
+        } else {
+            if (runLength >= maxRunLength) {
+                result.append('\\u200B')
+                runLength = 0
+            }
+            result.appendCodePoint(codePoint)
+            runLength += 1
+        }
+        index += charCount
+    }
+    return result.toString()
+}

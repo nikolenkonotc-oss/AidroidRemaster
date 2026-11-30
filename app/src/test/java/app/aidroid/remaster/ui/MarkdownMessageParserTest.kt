@@ -49,6 +49,16 @@ class MarkdownMessageParserTest {
     }
 
     @Test
+    fun addsSoftBreaksToLongUnbrokenTokensWithoutChangingVisibleCharacters() {
+        val source = "prefix-" + "a".repeat(55) + "-suffix"
+        val wrapped = source.withSoftBreakOpportunities(20)
+
+        assertEquals(source, wrapped.replace("\\u200B", ""))
+        assertTrue(wrapped.contains("\\u200B"))
+        assertTrue(wrapped.split("\\u200B").all { it.length <= 20 })
+    }
+
+    @Test
     fun plainTextStillProducesReadableParagraphs() {
         val blocks = parseMarkdownMessage("Обычный текст без markdown.\nПродолжение той же мысли.")
         assertTrue(blocks.single() is MarkdownMessageBlock.Paragraph)
