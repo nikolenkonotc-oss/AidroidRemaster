@@ -145,7 +145,7 @@ internal fun String.withSoftBreakOpportunities(maxRunLength: Int = 24): String {
             runLength = 0
         } else {
             if (runLength >= maxRunLength) {
-                result.append('\\u200B')
+                result.append('\u200B')
                 runLength = 0
             }
             result.appendCodePoint(codePoint)
