@@ -1,6 +1,9 @@
 package app.aidroid.remaster.ai
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Intent
+import android.widget.Toast
 import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -50,6 +53,7 @@ internal fun FreeLlmApiSetupCard(
     var progress by remember { mutableStateOf<String?>(null) }
     var message by remember { mutableStateOf<String?>(null) }
     var diagnostic by remember { mutableStateOf<String?>(null) }
+    var fullError by remember { mutableStateOf<String?>(null) }
     var showDiagnostic by remember { mutableStateOf(false) }
     var ready by remember { mutableStateOf(false) }
     val installer = remember(context, manager) {
@@ -64,7 +68,8 @@ internal fun FreeLlmApiSetupCard(
             .onFailure { error ->
                 val detail = error.message ?: "Не удалось восстановить FreeLLMAPI."
                 message = detail.lineSequence().firstOrNull().orEmpty()
-                diagnostic = detail.lineSequence().drop(1).joinToString("\n").takeLast(2400).ifBlank { null }
+                fullError = detail
+                diagnostic = detail.takeLast(2400)
             }
         working = false
     }
@@ -104,6 +109,7 @@ internal fun FreeLlmApiSetupCard(
                         working = true
                         message = null
                         diagnostic = null
+                        fullError = null
                         showDiagnostic = false
                         try {
                             val result = installer.installAndConnect()
@@ -117,7 +123,8 @@ internal fun FreeLlmApiSetupCard(
                         } catch (error: Exception) {
                             val detail = error.message ?: "Не удалось настроить FreeLLMAPI."
                             message = detail.lineSequence().firstOrNull().orEmpty()
-                            diagnostic = detail.lineSequence().drop(1).joinToString("\n").takeLast(2400).ifBlank { null }
+                            fullError = detail
+                diagnostic = detail.takeLast(2400)
                         } finally {
                             working = false
                         }
@@ -174,6 +181,20 @@ internal fun FreeLlmApiSetupCard(
                         maxLines = 14,
                         overflow = TextOverflow.Ellipsis
                     )
+                    OutlinedButton(
+                        onClick = {
+                            val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                            val log = fullError ?: details
+                            if (clipboard != null) {
+                                clipboard.setPrimaryClip(ClipData.newPlainText("Aidroid FreeLLMAPI error", log))
+                                Toast.makeText(context, "Полный журнал скопирован", Toast.LENGTH_SHORT).show()
+                            } else {
+                                Toast.makeText(context, "Не удалось открыть буфер обмена", Toast.LENGTH_SHORT).show()
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(14.dp)
+                    ) { Text("Скопировать ошибку") }
                 }
             }
             Divider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.18f))
