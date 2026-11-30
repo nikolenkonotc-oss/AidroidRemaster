@@ -108,7 +108,28 @@ internal class FreeLlmApiInstaller(
         if (!isServerReady()) {
             onProgress("Восстанавливаю локальный FreeLLMAPI…")
             managedCommand(
-                """test -d "${'
+                """test -d "${'HOME/aidroid/freellmapi" && test -f "${'$' }HOME/aidroid/freellmapi/package.json""" ,
+                timeoutMs = 30_000L
+            )
+            // command -v only checks that the Node executable exists; it does
+            // not verify that its native libc++ dependencies can be loaded.
+            // A broken dynamic linker must trigger the same repair as first setup.
+            if (!isNodeRuntimeReady()) installRuntime()
+            startRouter()}HOME/aidroid/freellmapi" && test -f "${'HOME/aidroid/freellmapi/package.json""" ,
+                timeoutMs = 30_000L
+            )
+            // command -v only checks that the Node executable exists; it does
+            // not verify that its native libc++ dependencies can be loaded.
+            // A broken dynamic linker must trigger the same repair as first setup.
+            if (!isNodeRuntimeReady()) installRuntime()
+            startRouter()}HOME/aidroid/freellmapi/package.json""" ,
+                timeoutMs = 30_000L
+            )
+            // command -v only checks that the Node executable exists; it does
+            // not verify that its native libc++ dependencies can be loaded.
+            // A broken dynamic linker must trigger the same repair as first setup.
+            if (!isNodeRuntimeReady()) installRuntime()
+            startRouter()
         }
         connectProvider(proxyKey)
         return true
