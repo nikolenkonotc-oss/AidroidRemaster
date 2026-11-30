@@ -132,11 +132,12 @@ internal class FreeLlmApiInstaller(
     private suspend fun installRuntime() {
         onProgress("Устанавливаю Node.js и Git в Termux…")
         managedCommand(
-            // Termux is a rolling distribution. Updating only the package index
-            // can leave node linked against a newer libc++ than the installed
-            // runtime (CANNOT LINK EXECUTABLE / __hash_memory). Upgrade the
-            // installed packages first, then reinstall the matching runtime.
-            """pkg update -y && pkg upgrade -y && pkg install -y --reinstall libc++ nodejs-lts git && node -e 'const [major,minor]=process.versions.node.split(".").map(Number); if (major < 22 || (major === 22 && minor < 13) || major >= 25) { console.error("FreeLLMAPI требует Node.js 22.13–24.x"); process.exit(22); } console.log("Node.js " + process.version)'""",
+            // Termux may also run apt from its own foreground app or another
+            // external RUN_COMMAND client. The Kotlin mutex only serializes
+            // Aidroid calls, so ask apt itself to wait for the global dpkg lock
+            // instead of failing while another legitimate package operation runs.
+            // Termux is rolling: upgrade first, then reinstall a matching runtime.
+            """apt-get -o DPkg::Lock::Timeout=300 update && apt-get -o DPkg::Lock::Timeout=300 upgrade -y && apt-get -o DPkg::Lock::Timeout=300 install -y --reinstall libc++ nodejs-lts git && node -e 'const [major,minor]=process.versions.node.split(".").map(Number); if (major < 22 || (major === 22 && minor < 13) || major >= 25) { console.error("FreeLLMAPI требует Node.js 22.13–24.x"); process.exit(22); } console.log("Node.js " + process.version)'""",
             timeoutMs = 15 * 60 * 1000L
         )
     }
