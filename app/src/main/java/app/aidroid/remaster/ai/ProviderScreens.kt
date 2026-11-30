@@ -1306,14 +1306,6 @@ private fun ToolPreferenceRow(
     }
 }
 
-private fun ProviderConfig.isLocalEndpoint(): Boolean {
-    if (type == ProviderType.OLLAMA) return true
-    val host = runCatching { java.net.URI(baseUrl).host?.lowercase() }.getOrNull().orEmpty()
-    return host == "localhost" || host == "127.0.0.1" || host == "::1" ||
-        host.endsWith(".local") || host.startsWith("192.168.") || host.startsWith("10.") ||
-        Regex("^172\\.(1[6-9]|2[0-9]|3[01])\\..*").matches(host)
-}
-
 private fun ProviderType.displayName(): String = when (this) {
     ProviderType.OPENAI -> "OpenAI · Responses API"
     ProviderType.OPENAI_COMPATIBLE -> "OpenAI-compatible API"
