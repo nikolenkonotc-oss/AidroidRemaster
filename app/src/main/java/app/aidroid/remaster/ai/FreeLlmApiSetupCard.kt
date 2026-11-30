@@ -9,6 +9,10 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
@@ -45,6 +49,8 @@ internal fun FreeLlmApiSetupCard(
     var working by remember { mutableStateOf(false) }
     var progress by remember { mutableStateOf<String?>(null) }
     var message by remember { mutableStateOf<String?>(null) }
+    var diagnostic by remember { mutableStateOf<String?>(null) }
+    var showDiagnostic by remember { mutableStateOf(false) }
     var ready by remember { mutableStateOf(false) }
     val installer = remember(context, manager) {
         FreeLlmApiInstaller(context.applicationContext, manager) { progress = it }
@@ -55,7 +61,11 @@ internal fun FreeLlmApiSetupCard(
         working = true
         runCatching { installer.ensureRunningIfInstalled() }
             .onSuccess { ready = it }
-            .onFailure { message = it.message ?: "Не удалось восстановить FreeLLMAPI." }
+            .onFailure { error ->
+                val detail = error.message ?: "Не удалось восстановить FreeLLMAPI."
+                message = detail.lineSequence().firstOrNull().orEmpty()
+                diagnostic = detail.lineSequence().drop(1).joinToString("\n").takeLast(2400).ifBlank { null }
+            }
         working = false
     }
 
@@ -93,6 +103,8 @@ internal fun FreeLlmApiSetupCard(
                     scope.launch {
                         working = true
                         message = null
+                        diagnostic = null
+                        showDiagnostic = false
                         try {
                             val result = installer.installAndConnect()
                             ready = true
@@ -103,7 +115,9 @@ internal fun FreeLlmApiSetupCard(
                             }
                             onConnected()
                         } catch (error: Exception) {
-                            message = error.message ?: "Не удалось настроить FreeLLMAPI."
+                            val detail = error.message ?: "Не удалось настроить FreeLLMAPI."
+                            message = detail.lineSequence().firstOrNull().orEmpty()
+                            diagnostic = detail.lineSequence().drop(1).joinToString("\n").takeLast(2400).ifBlank { null }
                         } finally {
                             working = false
                         }
@@ -123,14 +137,44 @@ internal fun FreeLlmApiSetupCard(
                 Text(if (working) "Настраиваю автоматически…" else if (ready) "Проверить и восстановить" else "Установить и подключить автоматически")
             }
             if (working) {
-                Text(progress.orEmpty(), color = MaterialTheme.colorScheme.secondary, style = MaterialTheme.typography.bodySmall)
+                Text(
+                    progress.orEmpty(),
+                    modifier = Modifier.fillMaxWidth(),
+                    color = MaterialTheme.colorScheme.secondary,
+                    style = MaterialTheme.typography.bodySmall,
+                    softWrap = true,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
             message?.let {
                 Text(
                     it,
                     color = if (ready) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.bodySmall
+                    modifier = Modifier.fillMaxWidth(),
+                    style = MaterialTheme.typography.bodySmall,
+                    softWrap = true,
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis
                 )
+            }
+            diagnostic?.let { details ->
+                OutlinedButton(
+                    onClick = { showDiagnostic = !showDiagnostic },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp)
+                ) { Text(if (showDiagnostic) "Скрыть подробности" else "Показать подробности ошибки") }
+                if (showDiagnostic) {
+                    Text(
+                        details,
+                        modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(10.dp),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.labelSmall,
+                        softWrap = true,
+                        maxLines = 14,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
             Divider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.18f))
             Text(
