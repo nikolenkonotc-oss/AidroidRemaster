@@ -200,24 +200,6 @@ internal fun FreeLlmApiSetupCard(
                 }
             )
             if (working) {
-                    CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                } else {
-                    Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
-                }
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    when {
-                        working -> "Настраиваю…"
-                        ready -> "Проверить подключение"
-                        else -> "Подключить автоматически"
-                    },
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
-            }
-            if (working) {
                 Text(
                     progress.orEmpty(),
                     modifier = Modifier.fillMaxWidth(),
@@ -556,3 +538,4 @@ private fun Throwable.stackTraceText(): String {
     PrintWriter(writer).use { output -> printStackTrace(output) }
     return writer.toString().ifBlank { message ?: javaClass.name }
 }
+
