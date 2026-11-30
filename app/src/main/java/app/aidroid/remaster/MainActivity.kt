@@ -1442,14 +1442,19 @@ private fun QuickCard(
 ) {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
+    val cardShape = RoundedCornerShape(23.dp)
     val scale by animateFloatAsState(
         if (pressed) 0.965f else 1f,
         spring(dampingRatio = 0.64f, stiffness = Spring.StiffnessMedium),
         label = "quick-card-scale"
     )
     GlassPanel(
-        modifier = modifier.graphicsLayer { scaleX = scale; scaleY = scale }
-            .clickable(interactionSource = interaction, indication = null, onClick = onClick),
+        modifier = modifier.graphicsLayer {
+            scaleX = scale
+            scaleY = scale
+            shape = cardShape
+            clip = true
+        }.clickable(interactionSource = interaction, indication = null, onClick = onClick),
         cornerRadius = 23
     ) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -1894,7 +1899,7 @@ private fun ChatListScreen(
                         addShape
                     )
                     .border(1.dp, Color.White.copy(alpha = 0.48f), addShape)
-                    .pressScaleClickable(onClick = onCreate, enabled = !creatingChat),
+                    .pressScaleClickable(onClick = onCreate, clipShape = addShape, enabled = !creatingChat),
                 contentAlignment = Alignment.Center
             ) {
                 if (creatingChat) {
@@ -2187,10 +2192,15 @@ private fun ChatListItem(
     var menu by remember { mutableStateOf(false) }
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
+    val cardShape = RoundedCornerShape(21.dp)
     val scale by animateFloatAsState(if (pressed) 0.985f else 1f, tween(160), label = "chat-row-scale")
     GlassPanel(
-        modifier = Modifier.fillMaxWidth().graphicsLayer { scaleX = scale; scaleY = scale }
-            .clickable(interactionSource = interaction, indication = null, onClick = onOpen),
+        modifier = Modifier.fillMaxWidth().graphicsLayer {
+            scaleX = scale
+            scaleY = scale
+            shape = cardShape
+            clip = true
+        }.clickable(interactionSource = interaction, indication = null, onClick = onOpen),
         cornerRadius = 21
     ) {
         Row(
@@ -3315,7 +3325,7 @@ private fun AttachmentChoiceRow(
             .clip(RoundedCornerShape(19.dp))
             .background(if (MaterialTheme.colorScheme.background.red < 0.2f) MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.58f) else MaterialTheme.colorScheme.surfaceVariant)
             .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.16f), RoundedCornerShape(19.dp))
-            .pressScaleClickable(onClick = onClick)
+            .pressScaleClickable(onClick = onClick, clipShape = RoundedCornerShape(19.dp))
             .padding(horizontal = 14.dp, vertical = 13.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(13.dp)
@@ -3707,7 +3717,7 @@ private fun StoredAttachmentCard(attachment: StoredAttachment, onClick: () -> Un
             .clip(RoundedCornerShape(15.dp))
             .background(if (MaterialTheme.colorScheme.background.red < 0.2f) MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.58f) else MaterialTheme.colorScheme.surfaceVariant)
             .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.18f), RoundedCornerShape(15.dp))
-            .pressScaleClickable(onClick = onClick)
+            .pressScaleClickable(onClick = onClick, clipShape = RoundedCornerShape(15.dp))
             .padding(8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(9.dp)
@@ -3816,6 +3826,7 @@ private fun PressAnimatedTextButton(
 @Composable
 private fun Modifier.pressScaleClickable(
     onClick: () -> Unit,
+    clipShape: androidx.compose.ui.graphics.Shape,
     pressedScale: Float = 0.965f,
     enabled: Boolean = true
 ): Modifier {
@@ -3826,8 +3837,12 @@ private fun Modifier.pressScaleClickable(
         animationSpec = tween(170, easing = FastOutSlowInEasing),
         label = "shared-press-scale"
     )
-    return this.graphicsLayer { scaleX = scale; scaleY = scale }
-        .clickable(enabled = enabled, interactionSource = interaction, indication = null, onClick = onClick)
+    return this.graphicsLayer {
+        scaleX = scale
+        scaleY = scale
+        shape = clipShape
+        clip = true
+    }.clickable(enabled = enabled, interactionSource = interaction, indication = null, onClick = onClick)
 }
 
 @Composable
@@ -3896,7 +3911,7 @@ private fun SettingsScreen(
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp), verticalArrangement = Arrangement.spacedBy(15.dp)) {
         Text("Настройки", color = MaterialTheme.colorScheme.onBackground, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
         GlassPanel(
-            modifier = Modifier.fillMaxWidth().pressScaleClickable(onClick = onOpenAccount),
+            modifier = Modifier.fillMaxWidth().pressScaleClickable(onClick = onOpenAccount, clipShape = RoundedCornerShape(24.dp)),
             cornerRadius = 24
         ) {
             Row(
@@ -4163,7 +4178,7 @@ private fun ProfileEditor(
                             .border(2.dp, MaterialTheme.colorScheme.surface, CircleShape)
                             .pressScaleClickable(onClick = {
                                 photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                            }),
+                            }, clipShape = CircleShape),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(Icons.Filled.Edit, contentDescription = "Изменить аватар", tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(15.dp))
@@ -4343,7 +4358,7 @@ private fun ProfileAvatar(
                 )
             )
             .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.32f), CircleShape)
-            .pressScaleClickable(onClick = onClick),
+            .pressScaleClickable(onClick = onClick, clipShape = CircleShape),
         contentAlignment = Alignment.Center
     ) {
         if (image != null) {

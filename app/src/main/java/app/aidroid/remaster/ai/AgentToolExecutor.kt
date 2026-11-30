@@ -487,7 +487,7 @@ class AgentToolExecutor(
     private fun imageProvider(): ProviderConfig? {
         val candidates = providers.providers().filter { provider ->
             provider.enabled &&
-                provider.type in setOf(ProviderType.OPENAI, ProviderType.OPENAI_COMPATIBLE) &&
+                provider.type in setOf(ProviderType.OPENAI, ProviderType.OPENAI_COMPATIBLE, ProviderType.FREELLMAPI) &&
                 (provider.type == ProviderType.OPENAI || provider.supportsImageApi) &&
                 !providers.apiKey(provider.id).isNullOrBlank()
         }

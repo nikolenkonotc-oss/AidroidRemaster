@@ -136,10 +136,15 @@ Gradle использует Kotlin DSL и version catalog: gradle/libs.versions.
 | Anthropic | Messages API; discovery через /v1/models | Учитывать native tool-use и формат reasoning |
 | Gemini | generateContent; discovery через /v1beta/models | Учитывать Function Calling и thinking-параметры |
 | Ollama | discovery через /api/tags, generation через OpenAI-compatible chat endpoint | Локальный или LAN-сервер |
+| FreeLLMAPI | OpenAI Chat Completions; discovery через /v1/models?available=true | Self-hosted gateway с бесплатными upstream-моделями и virtual auto routing |
 
 ### llama.cpp
 
 llama.cpp server подключается как **OpenAI-compatible endpoint**, а не отдельный ProviderType. Приложение работает с уже запущенным сервером. Это не означает, что Aidroid уже умеет самостоятельно загружать GGUF или запускать llama.cpp внутри Android-процесса.
+
+### FreeLLMAPI
+
+FreeLLMAPI подключается отдельным типом через OpenAI Chat Completions. Встроенный список моделей запрашивает `/v1/models?available=true`, чтобы показывать модели, которые шлюз сейчас считает доступными, и добавляет виртуальные маршруты `auto`, `auto:smart`, `auto:fast`, `auto:reliable`, `auto:balanced`, `auto:cheap`. Требуется работающий экземпляр FreeLLMAPI и его unified API key; сам Aidroid не разворачивает шлюз и не получает бесплатные квоты автоматически. Для локального сервера по умолчанию используется `http://127.0.0.1:3001/v1`; для другого устройства указывается его частный LAN IP.
 
 ### Подключение
 
@@ -164,7 +169,7 @@ llama.cpp server подключается как **OpenAI-compatible endpoint**,
 
 - Ollama/llama.cpp inference выполняются на внешнем сервере, к которому обращается Android-приложение.
 - На Android 127.0.0.1 указывает на сам телефон, а не на домашний ПК.
-- Незащищённый HTTP разрешается только для loopback/private/LAN endpoint-ов и только для Ollama/OpenAI-compatible типов; внешние сервисы должны использовать HTTPS.
+- Незащищённый HTTP разрешается только для loopback/private/LAN endpoint-ов и только для Ollama, OpenAI-compatible и FreeLLMAPI; внешние сервисы должны использовать HTTPS.
 - Не добавляй автоматический cloud fallback для задачи, которую пользователь ожидает выполнить локально.
 
 ## 7. Хранение API-ключей и конфиденциальность
@@ -370,7 +375,7 @@ Debug package name: app.aidroid.remaster.debug.
 1. Нет token streaming и полноценной отмены HTTP-генерации.
 2. Нет встроенного native llama.cpp runtime и прямой загрузки GGUF в Android-процесс.
 3. Ollama/llama.cpp требуют работающий сервер и сеть между устройствами.
-4. Capability discovery провайдеров ещё не универсален; OpenAI-compatible сервисы неодинаковы.
+4. Capability discovery провайдеров ещё не универсален; OpenAI-compatible сервисы неодинаковы. FreeLLMAPI показывает только модели, которые его шлюз помечает как доступные, но реальные квоты и доступность зависят от upstream-провайдеров.
 5. Нет надёжного автоматического model router/fallback с учётом возможностей и локальности запроса.
 6. Нет полноценных пользовательских short-term/long-term memory layers с интерфейсом проверки/редактирования.
 7. Нет MCP integration и широкого набора внешних connectors.

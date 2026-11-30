@@ -9,6 +9,7 @@
 | Anthropic | POST /v1/messages | GET /v1/models | tool_use / tool_result | Adaptive thinking + output_config.effort on current models; legacy budget_tokens for older models |
 | Google Gemini | generateContent | GET /v1beta/models | Function calling | thinkingLevel on Gemini 3+; thinkingBudget on Gemini 2.5 and earlier |
 | Ollama | OpenAI-compatible chat endpoint | GET /api/tags | Depends on model and Ollama version | Provider/model dependent |
+| FreeLLMAPI | OpenAI Chat Completions | GET /v1/models?available=true plus virtual auto routes | OpenAI-style tool calls | Off by default; upstream-dependent |
 
 ## Connection setup
 
@@ -29,6 +30,14 @@ Choose OpenAI-compatible API, then enter:
 - The API key required by that server
 
 The adapter uses the Chat Completions schema. A server that only implements part of that schema may not support tools or reasoning parameters. Disable the native reasoning option for models that do not document it.
+
+## FreeLLMAPI free-model gateway
+
+FreeLLMAPI is a separate self-hosted gateway, not a public anonymous endpoint. Configure and enable upstream free-tier providers in its own dashboard, then copy its unified API key. In Aidroid choose **FreeLLMAPI**; the default URL is `http://127.0.0.1:3001/v1`, and the suggested default model is `auto`. The model picker also offers `auto:smart`, `auto:fast`, `auto:reliable`, `auto:balanced` and `auto:cheap`, alongside models that FreeLLMAPI currently reports as ready.
+
+The gateway must be running and reachable from the phone. `127.0.0.1` means the phone itself; if the gateway runs on another computer, use that computer's private LAN address and keep the `/v1` suffix. Use the unified API key from FreeLLMAPI, not an upstream provider key. Free-tier quotas and availability are controlled by the upstream providers and may change.
+
+FreeLLMAPI API reference: https://github.com/emmgmm/FreeLLMAPI/blob/main/docs/en/api/01-rest-api.md
 
 ## Ollama on a computer or another device
 

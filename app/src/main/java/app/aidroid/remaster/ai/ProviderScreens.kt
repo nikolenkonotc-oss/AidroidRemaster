@@ -268,6 +268,13 @@ private fun ProviderEditorDialog(
                     visualTransformation = PasswordVisualTransformation(),
                     singleLine = true, modifier = Modifier.fillMaxWidth()
                 )
+                if (type == ProviderType.FREELLMAPI) {
+                    Text(
+                        "FreeLLMAPI — отдельный шлюз, который нужно запустить самостоятельно. Добавь бесплатные источники в его панели и вставь unified API key. Адрес 127.0.0.1 работает, только если шлюз запущен на этом телефоне; для другого устройства укажи его локальный IP.",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text("Поддержка reasoning", fontWeight = FontWeight.Medium)
@@ -276,7 +283,7 @@ private fun ProviderEditorDialog(
                     }
                     Switch(checked = supportsReasoning, onCheckedChange = { supportsReasoning = it })
                 }
-                if (type == ProviderType.OPENAI_COMPATIBLE) {
+                if (type in setOf(ProviderType.OPENAI_COMPATIBLE, ProviderType.FREELLMAPI)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text("Поддерживает OpenAI Images API", fontWeight = FontWeight.Medium)
@@ -351,7 +358,7 @@ private fun ProviderEditorDialog(
                     } else {
                         filteredModels.forEach { available ->
                             TextButton(onClick = { model = available.id }, modifier = Modifier.fillMaxWidth()) {
-                                Text(available.id, modifier = Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                Text(available.displayName, modifier = Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
                                 if (model == available.id) Icon(Icons.Filled.Check, null, tint = MaterialTheme.colorScheme.primary)
                             }
                         }
@@ -467,7 +474,7 @@ fun AgentWorkspaceScreen(manager: ProviderManager) {
     val active = providers.firstOrNull { it.id == preferences.activeProviderId && it.enabled }
     val imageProviders = providers.filter { provider ->
         provider.enabled &&
-            provider.type in setOf(ProviderType.OPENAI, ProviderType.OPENAI_COMPATIBLE) &&
+            provider.type in setOf(ProviderType.OPENAI, ProviderType.OPENAI_COMPATIBLE, ProviderType.FREELLMAPI) &&
             (provider.type == ProviderType.OPENAI || provider.supportsImageApi) &&
             !manager.apiKey(provider.id).isNullOrBlank()
     }
@@ -1051,6 +1058,7 @@ private fun ProviderType.displayName(): String = when (this) {
     ProviderType.ANTHROPIC -> "Anthropic · Claude API"
     ProviderType.GEMINI -> "Google · Gemini API"
     ProviderType.OLLAMA -> "Ollama · локальный сервер"
+    ProviderType.FREELLMAPI -> "FreeLLMAPI · бесплатные модели"
 }
 
 private fun defaultBaseUrl(type: ProviderType): String = when (type) {
@@ -1059,4 +1067,5 @@ private fun defaultBaseUrl(type: ProviderType): String = when (type) {
     ProviderType.ANTHROPIC -> "https://api.anthropic.com"
     ProviderType.GEMINI -> "https://generativelanguage.googleapis.com"
     ProviderType.OLLAMA -> "http://127.0.0.1:11434"
+    ProviderType.FREELLMAPI -> FreeLlmApiSupport.DEFAULT_BASE_URL
 }

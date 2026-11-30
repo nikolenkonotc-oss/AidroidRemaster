@@ -10,7 +10,8 @@ enum class ProviderType {
     OPENAI_COMPATIBLE,
     ANTHROPIC,
     GEMINI,
-    OLLAMA
+    OLLAMA,
+    FREELLMAPI
 }
 
 @Serializable

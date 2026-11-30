@@ -137,7 +137,7 @@ class ProviderManager(context: Context) {
                 host.endsWith(".local") || host.startsWith("10.") || host.startsWith("192.168.") ||
                 host.matches(Regex("172\\.(1[6-9]|2[0-9]|3[01])\\..*")) ||
                 host.startsWith("169.254.")
-            require(local && config.type in setOf(ProviderType.OLLAMA, ProviderType.OPENAI_COMPATIBLE)) {
+            require(local && config.type in setOf(ProviderType.OLLAMA, ProviderType.OPENAI_COMPATIBLE, ProviderType.FREELLMAPI)) {
                 "Незащищённый HTTP разрешён только для локального сервера в домашней сети. Для внешнего API используй HTTPS."
             }
         }

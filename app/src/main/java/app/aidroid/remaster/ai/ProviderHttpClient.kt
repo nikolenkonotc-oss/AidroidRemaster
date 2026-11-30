@@ -26,7 +26,7 @@ class ProviderHttpClient {
                 ProviderType.GEMINI -> "${config.baseUrl.trimEnd('/')}/v1beta/models?key=${encode(apiKey.orEmpty())}"
                 ProviderType.ANTHROPIC -> "${config.baseUrl.trimEnd('/')}/v1/models"
                 ProviderType.OLLAMA -> "${config.baseUrl.trimEnd('/')}/api/tags"
-                else -> openAiEndpoint(config.baseUrl, "/models")
+                else -> openAiEndpoint(config.baseUrl, if (config.type == ProviderType.FREELLMAPI) "/models?available=true" else "/models")
             }
             val request = Request.Builder().url(url).apply {
                 when (config.type) {
@@ -59,7 +59,8 @@ class ProviderHttpClient {
                     item.jsonObject["id"]?.jsonPrimitive?.contentOrNull?.let { AvailableModel(it) }
                 }
             }
-            values.sortedBy { it.id.lowercase() }
+            val sorted = values.sortedBy { it.id.lowercase() }
+            if (config.type == ProviderType.FREELLMAPI) FreeLlmApiSupport.addRouterModels(sorted) else sorted
         }
 
     suspend fun generate(
@@ -69,7 +70,7 @@ class ProviderHttpClient {
     ): LlmResponse = withContext(Dispatchers.IO) {
         when (config.type) {
             ProviderType.OPENAI -> openAiResponses(config, apiKey.orEmpty(), request)
-            ProviderType.OPENAI_COMPATIBLE, ProviderType.OLLAMA -> openAiChatCompletions(config, apiKey, request)
+            ProviderType.OPENAI_COMPATIBLE, ProviderType.OLLAMA, ProviderType.FREELLMAPI -> openAiChatCompletions(config, apiKey, request)
             ProviderType.ANTHROPIC -> anthropicMessages(config, apiKey.orEmpty(), request)
             ProviderType.GEMINI -> geminiGenerate(config, apiKey.orEmpty(), request)
         }
