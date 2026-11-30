@@ -2318,7 +2318,12 @@ private fun AuroraMenuItem(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 6.dp)
-            .graphicsLayer { scaleX = scale; scaleY = scale }
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+                this.shape = shape
+                clip = true
+            }
             .clip(shape)
             .background(background, shape)
             .clickable(interactionSource = interaction, indication = null, onClick = onClick)
@@ -2769,6 +2774,8 @@ private fun ConversationScreen(
                                                 size.height, messagePressShrinkPx, messagePressProgress
                                             )
                                             translationY = (1f - progress) * 14.dp.toPx()
+                                            shape = RoundedCornerShape(21.dp)
+                                            clip = true
                                         }
                                         .clip(RoundedCornerShape(21.dp))
                                         // Observe the press in the Initial pass so nested text/link
@@ -2912,6 +2919,8 @@ private fun ConversationScreen(
                                     alpha = jumpAlpha
                                     scaleX = jumpScale
                                     scaleY = jumpScale
+                                    shape = CircleShape
+                                    clip = true
                                 }
                                 .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.22f), CircleShape)
                         ) {
@@ -3852,8 +3861,14 @@ private fun GlowSendButton(enabled: Boolean, loading: Boolean = false, onClick: 
     val elevation by animateDpAsState(if (enabled || loading) 16.dp else 2.dp, tween(260), label = "send-glow")
     val scale by animateFloatAsState(if (pressed) 0.90f else 1f, tween(150), label = "send-scale")
     Box(
-        Modifier.size(51.dp).graphicsLayer { scaleX = scale; scaleY = scale }
+        Modifier.size(51.dp)
             .shadow(elevation, CircleShape, clip = false)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+                shape = CircleShape
+                clip = true
+            }
             .clip(CircleShape)
             .background(
                 if (enabled) Brush.linearGradient(
@@ -4395,7 +4410,12 @@ private fun AccountPrimaryButton(
         label = "account-primary-scale"
     )
     Box(
-        Modifier.fillMaxWidth().graphicsLayer { scaleX = scale; scaleY = scale }
+        Modifier.fillMaxWidth().graphicsLayer {
+            scaleX = scale
+            scaleY = scale
+            shape = RoundedCornerShape(18.dp)
+            clip = true
+        }
             .clip(RoundedCornerShape(18.dp))
             .background(Brush.linearGradient(listOf(Color(0xFFD4C2FF), Violet, Color(0xFF7654C8))))
             .border(1.dp, Color.White.copy(alpha = 0.46f), RoundedCornerShape(18.dp))
@@ -4426,7 +4446,12 @@ private fun AccountSecondaryButton(
         label = "account-secondary-scale"
     )
     Box(
-        Modifier.fillMaxWidth().graphicsLayer { scaleX = scale; scaleY = scale }
+        Modifier.fillMaxWidth().graphicsLayer {
+            scaleX = scale
+            scaleY = scale
+            shape = RoundedCornerShape(18.dp)
+            clip = true
+        }
             .clip(RoundedCornerShape(18.dp))
             .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.28f))
             .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.22f), RoundedCornerShape(18.dp))
