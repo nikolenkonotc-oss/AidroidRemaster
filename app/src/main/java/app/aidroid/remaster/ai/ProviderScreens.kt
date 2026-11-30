@@ -40,12 +40,6 @@ fun ProviderModelsScreen(manager: ProviderManager) {
     var editTarget by remember { mutableStateOf<ProviderConfig?>(null) }
     var status by remember { mutableStateOf<String?>(null) }
     var editorRequiresApiKey by remember { mutableStateOf(false) }
-    var discoveredFreeModels by remember { mutableStateOf<List<AvailableModel>>(emptyList()) }
-    var freeDiscoveryLoading by remember { mutableStateOf(false) }
-    var freeDiscoveryMessage by remember { mutableStateOf<String?>(null) }
-    var freeModelSearch by remember { mutableStateOf("") }
-    var showAllFreeModels by remember { mutableStateOf(false) }
-    val freeDiscoveryClient = remember { ProviderHttpClient() }
 
     fun refresh() {
         providers = manager.providers()
@@ -56,51 +50,6 @@ fun ProviderModelsScreen(manager: ProviderManager) {
         editTarget = config
         editorRequiresApiKey = requiresApiKey
         showEditor = true
-    }
-
-    fun connectAnonymousModel(modelId: String) {
-        val existing = manager.providers().firstOrNull {
-            it.type == ProviderType.OPENAI_COMPATIBLE &&
-                it.baseUrl.trimEnd('/') == FreeModelsAutoSupport.OVH_ANONYMOUS_BASE_URL &&
-                it.model == modelId
-        }
-        if (existing != null) {
-            status = "Эта бесплатная модель уже добавлена"
-            return
-        }
-        runCatching {
-            manager.saveProvider(
-                FreeModelsAutoSupport.ovhAnonymousProvider(manager.newProviderId(), modelId),
-                apiKey = ""
-            )
-        }.onSuccess {
-            refresh()
-            status = "Бесплатная модель добавлена: $modelId"
-        }.onFailure {
-            status = it.message ?: "Не удалось добавить модель"
-        }
-    }
-
-    fun discoverAnonymousModels() {
-        scope.launch {
-            freeDiscoveryLoading = true
-            freeDiscoveryMessage = null
-            discoveredFreeModels = emptyList()
-            try {
-                discoveredFreeModels = freeDiscoveryClient.listOvhAnonymousModels()
-                showAllFreeModels = false
-                freeModelSearch = ""
-                freeDiscoveryMessage = if (discoveredFreeModels.isEmpty()) {
-                    "Сервер ответил, но не вернул список моделей."
-                } else {
-                    "Найдено моделей: ${discoveredFreeModels.size}. Доступность отдельных моделей зависит от текущей квоты и каталога сервиса."
-                }
-            } catch (error: Exception) {
-                freeDiscoveryMessage = error.message ?: "Не удалось найти анонимные модели."
-            } finally {
-                freeDiscoveryLoading = false
-            }
-        }
     }
 
     Column(
@@ -131,103 +80,14 @@ fun ProviderModelsScreen(manager: ProviderManager) {
         GlassPanel(modifier = Modifier.fillMaxWidth(), cornerRadius = 24) {
             Column(Modifier.fillMaxWidth().padding(17.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    "FREE MODELS AUTO",
+                    "БЕСПЛАТНЫЕ МАРШРУТЫ",
                     color = MaterialTheme.colorScheme.secondary,
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Bold,
                     letterSpacing = 1.1.sp
                 )
-                Text("Найти бесплатные модели автоматически", fontWeight = FontWeight.Bold,
+                Text("Подключение бесплатных API", fontWeight = FontWeight.Bold,
                     style = MaterialTheme.typography.titleMedium)
-                Text(
-                    "Aidroid загрузит полный публичный каталог OVHcloud и покажет доступные LLM с анонимным лимитом. Ищи по названию или ID, раскрывай весь список и подключай модель одним нажатием. Анонимный доступ ограничен квотой сервиса.",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.bodySmall
-                )
-                OutlinedButton(
-                    onClick = { discoverAnonymousModels() },
-                    enabled = !freeDiscoveryLoading,
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(16.dp)
-                ) {
-                    if (freeDiscoveryLoading) {
-                        CircularProgressIndicator(Modifier.size(17.dp), strokeWidth = 2.dp)
-                        Spacer(Modifier.width(8.dp))
-                    } else {
-                        Icon(Icons.Filled.Refresh, null)
-                        Spacer(Modifier.width(8.dp))
-                    }
-                    Text(if (freeDiscoveryLoading) "Ищем модели…" else "Найти бесплатные модели")
-                }
-                freeDiscoveryMessage?.let {
-                    Text(it, color = if (discoveredFreeModels.isNotEmpty()) MaterialTheme.colorScheme.secondary
-                        else MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-                }
-                if (discoveredFreeModels.isNotEmpty()) {
-                    OutlinedTextField(
-                        value = freeModelSearch,
-                        onValueChange = { freeModelSearch = it },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true,
-                        label = { Text("Поиск модели OVHcloud") },
-                        placeholder = { Text("Название или ID модели") }
-                    )
-                    val filteredFreeModels = discoveredFreeModels.filter { available ->
-                        freeModelSearch.isBlank() ||
-                            available.id.contains(freeModelSearch.trim(), ignoreCase = true) ||
-                            available.displayName.contains(freeModelSearch.trim(), ignoreCase = true)
-                    }
-                    val visibleFreeModels = if (showAllFreeModels || freeModelSearch.isNotBlank()) {
-                        filteredFreeModels
-                    } else {
-                        filteredFreeModels.take(16)
-                    }
-                    Text(
-                        "Найдено: ${filteredFreeModels.size} из ${discoveredFreeModels.size}",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        style = MaterialTheme.typography.labelSmall
-                    )
-                    if (filteredFreeModels.isEmpty()) {
-                        Text("По этому запросу моделей нет.", color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            style = MaterialTheme.typography.bodySmall)
-                    }
-                    visibleFreeModels.forEach { available ->
-                        val alreadyAdded = providers.any {
-                            it.type == ProviderType.OPENAI_COMPATIBLE &&
-                                it.baseUrl.trimEnd('/') == FreeModelsAutoSupport.OVH_ANONYMOUS_BASE_URL &&
-                                it.model == available.id
-                        }
-                        Row(
-                            Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Text(
-                                available.displayName,
-                                modifier = Modifier.weight(1f),
-                                style = MaterialTheme.typography.bodySmall,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            TextButton(
-                                onClick = { connectAnonymousModel(available.id) },
-                                enabled = !alreadyAdded
-                            ) {
-                                Text(if (alreadyAdded) "Добавлена" else "Подключить")
-                            }
-                        }
-                    }
-                    if (filteredFreeModels.size > 16) {
-                        TextButton(
-                            onClick = { showAllFreeModels = !showAllFreeModels },
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text(if (showAllFreeModels) "Свернуть список" else "Показать все модели (${filteredFreeModels.size})")
-                        }
-                    }
-                }
-                Divider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.18f))
-                Text("Ещё бесплатные маршруты", fontWeight = FontWeight.SemiBold)
                 Text(
                     "Эти варианты требуют собственного API-ключа. В OpenRouter выбран только бесплатный авто-маршрут; Gemini использует модель из бесплатного тарифа. Aidroid не переключится на платную модель автоматически.",
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
