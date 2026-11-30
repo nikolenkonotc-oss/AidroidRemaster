@@ -39,6 +39,8 @@ object TermuxCommandTools {
     private const val RUN_COMMAND_PERMISSION_TIMEOUT_MS = 120_000L
 
     private val permissionRequestMutex = Mutex()
+    // Termux has one global dpkg database; serialize every Aidroid-managed setup command.
+    private val managedSetupMutex = Mutex()
     private val _permissionRequest = MutableStateFlow<CompletableDeferred<Boolean>?>(null)
     val permissionRequest: StateFlow<CompletableDeferred<Boolean>?> = _permissionRequest.asStateFlow()
 
@@ -198,7 +200,7 @@ object TermuxCommandTools {
         context: Context,
         command: String,
         timeoutMs: Long = 10 * 60 * 1000L
-    ): String {
+    ): String = managedSetupMutex.withLock {
         val clean = validateShellCommand(command)
         require(!clean.startsWith("su", ignoreCase = true) &&
             !Regex("(^|\\s)adb(\\s|$)", RegexOption.IGNORE_CASE).containsMatchIn(clean)
@@ -227,7 +229,7 @@ object TermuxCommandTools {
                     if (output.isBlank()) "" else "\n$output"
             )
         }
-        return listOf(result.stdout, result.stderr)
+        listOf(result.stdout, result.stderr)
             .filter { it.isNotBlank() }
             .joinToString("\n")
             .takeLast(MAX_OUTPUT_CHARS)
