@@ -8,10 +8,14 @@ import android.net.Uri
 import android.widget.Toast
 import app.aidroid.remaster.GlassPanel
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -29,10 +33,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowForward
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.OpenInNew
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -54,6 +62,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -158,7 +167,9 @@ internal fun FreeLlmApiSetupCard(
                 style = MaterialTheme.typography.bodySmall,
                 lineHeight = 19.sp
             )
-            Button(
+            FreeLlmPrimaryAction(
+                working = working,
+                ready = ready,
                 onClick = {
                     scope.launch {
                         working = true
@@ -186,12 +197,9 @@ internal fun FreeLlmApiSetupCard(
                             working = false
                         }
                     }
-                },
-                enabled = !working,
-                modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp),
-                shape = RoundedCornerShape(16.dp)
-            ) {
-                if (working) {
+                }
+            )
+            if (working) {
                     CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
                 } else {
                     Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -248,16 +256,10 @@ internal fun FreeLlmApiSetupCard(
                 }
             }
             Divider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.18f))
-            TextButton(
-                onClick = { showRequirements = !showRequirements },
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text("Требования и автозапуск", modifier = Modifier.weight(1f))
-                Icon(
-                    if (showRequirements) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
-                    contentDescription = null
-                )
-            }
+            FreeLlmRequirementsToggle(
+                expanded = showRequirements,
+                onClick = { showRequirements = !showRequirements }
+            )
             AnimatedVisibility(
                 visible = showRequirements,
                 enter = fadeIn() + expandVertically(),
@@ -270,39 +272,36 @@ internal fun FreeLlmApiSetupCard(
                         style = MaterialTheme.typography.bodySmall,
                         lineHeight = 18.sp
                     )
-                    OutlinedButton(
-                        onClick = {
-                            runCatching {
-                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://f-droid.org/packages/com.termux/")))
-                            }.onFailure { message = "Не удалось открыть страницу Termux." }
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(14.dp)
-                    ) { Text("Termux · F-Droid", maxLines = 1) }
+                    SetupLinkButton(
+                        label = "Termux · F-Droid",
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        runCatching {
+                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://f-droid.org/packages/com.termux/")))
+                        }.onFailure { message = "Не удалось открыть страницу Termux." }
+                    }
                     Text(
                         "Для запуска после перезагрузки нужен Termux:Boot. Termux:API необязателен.",
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         style = MaterialTheme.typography.labelSmall
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                        OutlinedButton(
-                            onClick = {
-                                runCatching {
-                                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://f-droid.org/packages/com.termux.boot/")))
-                                }.onFailure { message = "Не удалось открыть Termux:Boot." }
-                            },
-                            modifier = Modifier.weight(1f),
-                            shape = RoundedCornerShape(14.dp)
-                        ) { Text("Termux:Boot", maxLines = 1) }
-                        OutlinedButton(
-                            onClick = {
-                                runCatching {
-                                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://f-droid.org/packages/com.termux.api/")))
-                                }.onFailure { message = "Не удалось открыть Termux:API." }
-                            },
-                            modifier = Modifier.weight(1f),
-                            shape = RoundedCornerShape(14.dp)
-                        ) { Text("Termux:API", maxLines = 1) }
+                        SetupLinkButton(
+                            label = "Termux:Boot",
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            runCatching {
+                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://f-droid.org/packages/com.termux.boot/")))
+                            }.onFailure { message = "Не удалось открыть Termux:Boot." }
+                        }
+                        SetupLinkButton(
+                            label = "Termux:API",
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            runCatching {
+                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://f-droid.org/packages/com.termux.api/")))
+                            }.onFailure { message = "Не удалось открыть Termux:API." }
+                        }
                     }
                 }
             }
@@ -363,6 +362,192 @@ internal fun FreeLlmApiSetupCard(
                 }
             }
         )
+    }
+}
+
+
+@Composable
+private fun FreeLlmPrimaryAction(
+    working: Boolean,
+    ready: Boolean,
+    onClick: () -> Unit
+) {
+    val colors = MaterialTheme.colorScheme
+
+    Surface(
+        onClick = onClick,
+        enabled = !working,
+        modifier = Modifier.fillMaxWidth().heightIn(min = 66.dp),
+        shape = RoundedCornerShape(19.dp),
+        color = colors.primary,
+        contentColor = colors.onPrimary,
+        border = BorderStroke(1.dp, colors.primary.copy(alpha = 0.72f)),
+        tonalElevation = 0.dp,
+        shadowElevation = if (working) 0.dp else 5.dp
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 11.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Surface(
+                modifier = Modifier.size(42.dp),
+                shape = RoundedCornerShape(14.dp),
+                color = colors.onPrimary.copy(alpha = 0.14f),
+                contentColor = colors.onPrimary
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    if (working) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(20.dp),
+                            color = colors.onPrimary,
+                            strokeWidth = 2.dp
+                        )
+                    } else {
+                        Icon(
+                            if (ready) Icons.Filled.Refresh else Icons.Filled.AutoAwesome,
+                            contentDescription = null,
+                            modifier = Modifier.size(21.dp)
+                        )
+                    }
+                }
+            }
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(3.dp)
+            ) {
+                Text(
+                    when {
+                        working -> "Настраиваю FreeLLMAPI…"
+                        ready -> "Проверить подключение"
+                        else -> "Подключить автоматически"
+                    },
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    when {
+                        working -> "Подготовка шлюза через Termux"
+                        ready -> "Проверить доступность маршрутизатора"
+                        else -> "Установить шлюз и подключить модели"
+                    },
+                    fontSize = 11.sp,
+                    color = colors.onPrimary.copy(alpha = 0.78f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            if (!working) {
+                Icon(
+                    Icons.Filled.ArrowForward,
+                    contentDescription = null,
+                    modifier = Modifier.size(19.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun FreeLlmRequirementsToggle(
+    expanded: Boolean,
+    onClick: () -> Unit
+) {
+    val colors = MaterialTheme.colorScheme
+    val arrowRotation by animateFloatAsState(
+        targetValue = if (expanded) 180f else 0f,
+        animationSpec = tween(durationMillis = 220),
+        label = "freellmapi-requirements-arrow"
+    )
+
+    Surface(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth().animateContentSize(),
+        shape = RoundedCornerShape(17.dp),
+        color = colors.surfaceVariant.copy(alpha = 0.28f),
+        contentColor = colors.onSurface,
+        border = BorderStroke(1.dp, colors.outline.copy(alpha = 0.18f))
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 13.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(11.dp)
+        ) {
+            Surface(
+                modifier = Modifier.size(37.dp),
+                shape = RoundedCornerShape(12.dp),
+                color = colors.primary.copy(alpha = 0.11f),
+                contentColor = colors.primary
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(Icons.Filled.Tune, contentDescription = null, modifier = Modifier.size(19.dp))
+                }
+            }
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Text(
+                    "Требования и автозапуск",
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Text(
+                    "Termux · разрешения · запуск после перезагрузки",
+                    color = colors.onSurfaceVariant,
+                    fontSize = 10.5.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Icon(
+                Icons.Filled.ExpandMore,
+                contentDescription = if (expanded) "Свернуть" else "Развернуть",
+                modifier = Modifier.graphicsLayer { rotationZ = arrowRotation },
+                tint = colors.onSurfaceVariant
+            )
+        }
+    }
+}
+
+@Composable
+private fun SetupLinkButton(
+    label: String,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    val colors = MaterialTheme.colorScheme
+
+    Surface(
+        onClick = onClick,
+        modifier = modifier.heightIn(min = 46.dp),
+        shape = RoundedCornerShape(14.dp),
+        color = colors.surfaceVariant.copy(alpha = 0.34f),
+        contentColor = colors.onSurface,
+        border = BorderStroke(1.dp, colors.outline.copy(alpha = 0.19f))
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 11.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(7.dp)
+        ) {
+            Text(
+                label,
+                modifier = Modifier.weight(1f),
+                fontSize = 11.5.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Icon(
+                Icons.Filled.OpenInNew,
+                contentDescription = null,
+                modifier = Modifier.size(15.dp),
+                tint = colors.primary
+            )
+        }
     }
 }
 
