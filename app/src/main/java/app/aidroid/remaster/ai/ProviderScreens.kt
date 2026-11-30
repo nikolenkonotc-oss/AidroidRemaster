@@ -39,10 +39,67 @@ fun ProviderModelsScreen(manager: ProviderManager) {
     var showEditor by remember { mutableStateOf(false) }
     var editTarget by remember { mutableStateOf<ProviderConfig?>(null) }
     var status by remember { mutableStateOf<String?>(null) }
+    var editorRequiresApiKey by remember { mutableStateOf(false) }
+    var discoveredFreeModels by remember { mutableStateOf<List<AvailableModel>>(emptyList()) }
+    var freeDiscoveryLoading by remember { mutableStateOf(false) }
+    var freeDiscoveryMessage by remember { mutableStateOf<String?>(null) }
+    val freeDiscoveryClient = remember { ProviderHttpClient() }
 
     fun refresh() {
         providers = manager.providers()
         activeId = manager.activeProviderId()
+    }
+
+    fun openFreePreset(config: ProviderConfig, requiresApiKey: Boolean) {
+        editTarget = config
+        editorRequiresApiKey = requiresApiKey
+        showEditor = true
+    }
+
+    fun connectAnonymousModel(modelId: String) {
+        val existing = manager.providers().firstOrNull {
+            it.type == ProviderType.OPENAI_COMPATIBLE &&
+                it.baseUrl.trimEnd('/') == FreeModelsAutoSupport.OVH_ANONYMOUS_BASE_URL &&
+                it.model == modelId
+        }
+        if (existing != null) {
+            status = "Эта бесплатная модель уже добавлена"
+            return
+        }
+        runCatching {
+            manager.saveProvider(
+                FreeModelsAutoSupport.ovhAnonymousProvider(manager.newProviderId(), modelId),
+                apiKey = ""
+            )
+        }.onSuccess {
+            refresh()
+            status = "Бесплатная модель добавлена: $modelId"
+        }.onFailure {
+            status = it.message ?: "Не удалось добавить модель"
+        }
+    }
+
+    fun discoverAnonymousModels() {
+        scope.launch {
+            freeDiscoveryLoading = true
+            freeDiscoveryMessage = null
+            discoveredFreeModels = emptyList()
+            try {
+                discoveredFreeModels = freeDiscoveryClient.listModels(
+                    FreeModelsAutoSupport.ovhDiscoveryConfig(),
+                    apiKey = null
+                )
+                freeDiscoveryMessage = if (discoveredFreeModels.isEmpty()) {
+                    "Сервер ответил, но не вернул список моделей."
+                } else {
+                    "Найдено моделей: ${discoveredFreeModels.size}. Доступность отдельных моделей зависит от текущей квоты и каталога сервиса."
+                }
+            } catch (error: Exception) {
+                freeDiscoveryMessage = error.message ?: "Не удалось найти анонимные модели."
+            } finally {
+                freeDiscoveryLoading = false
+            }
+        }
     }
 
     Column(
@@ -63,6 +120,111 @@ fun ProviderModelsScreen(manager: ProviderManager) {
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+        }
+
+        GlassPanel(modifier = Modifier.fillMaxWidth(), cornerRadius = 24) {
+            Column(Modifier.fillMaxWidth().padding(17.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    "FREE MODELS AUTO",
+                    color = MaterialTheme.colorScheme.secondary,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 1.1.sp
+                )
+                Text("Найти бесплатные модели автоматически", fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.titleMedium)
+                Text(
+                    "Aidroid проверит анонимный каталог OVHcloud без API-ключа и покажет найденные модели. Анонимный доступ ограничен квотой и может быть временно недоступен.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodySmall
+                )
+                OutlinedButton(
+                    onClick = { discoverAnonymousModels() },
+                    enabled = !freeDiscoveryLoading,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(16.dp)
+                ) {
+                    if (freeDiscoveryLoading) {
+                        CircularProgressIndicator(Modifier.size(17.dp), strokeWidth = 2.dp)
+                        Spacer(Modifier.width(8.dp))
+                    } else {
+                        Icon(Icons.Filled.Refresh, null)
+                        Spacer(Modifier.width(8.dp))
+                    }
+                    Text(if (freeDiscoveryLoading) "Ищем модели…" else "Найти бесплатные модели")
+                }
+                freeDiscoveryMessage?.let {
+                    Text(it, color = if (discoveredFreeModels.isNotEmpty()) MaterialTheme.colorScheme.secondary
+                        else MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                }
+                discoveredFreeModels.take(16).forEach { available ->
+                    val alreadyAdded = providers.any {
+                        it.type == ProviderType.OPENAI_COMPATIBLE &&
+                            it.baseUrl.trimEnd('/') == FreeModelsAutoSupport.OVH_ANONYMOUS_BASE_URL &&
+                            it.model == available.id
+                    }
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            available.displayName,
+                            modifier = Modifier.weight(1f),
+                            style = MaterialTheme.typography.bodySmall,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        TextButton(
+                            onClick = { connectAnonymousModel(available.id) },
+                            enabled = !alreadyAdded
+                        ) {
+                            Text(if (alreadyAdded) "Добавлена" else "Подключить")
+                        }
+                    }
+                }
+                if (discoveredFreeModels.size > 16) {
+                    Text("Показаны первые 16 из ${discoveredFreeModels.size} моделей.",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.labelSmall)
+                }
+                Divider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.18f))
+                Text("Ещё бесплатные маршруты", fontWeight = FontWeight.SemiBold)
+                Text(
+                    "Эти варианты требуют собственного API-ключа. В OpenRouter выбран только бесплатный авто-маршрут; Gemini использует модель из бесплатного тарифа. Aidroid не переключится на платную модель автоматически.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodySmall
+                )
+                OutlinedButton(
+                    onClick = {
+                        openFreePreset(
+                            FreeModelsAutoSupport.openRouterFreePreset(manager.newProviderId()),
+                            requiresApiKey = true
+                        )
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(16.dp)
+                ) {
+                    Text("Настроить OpenRouter Free")
+                }
+                OutlinedButton(
+                    onClick = {
+                        openFreePreset(
+                            FreeModelsAutoSupport.geminiFreePreset(manager.newProviderId()),
+                            requiresApiKey = false
+                        )
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(16.dp)
+                ) {
+                    Text("Настроить Gemini Free")
+                }
+                Text(
+                    "Важно: Google указывает, что данные из бесплатного тарифа Gemini могут использоваться для улучшения продуктов. Не отправляй туда пароли и личную информацию. Для OpenRouter правила обработки зависят от выбранной upstream-модели.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.labelSmall
+                )
+            }
         }
 
         GlassPanel(modifier = Modifier.fillMaxWidth(), cornerRadius = 24) {
@@ -174,7 +336,7 @@ fun ProviderModelsScreen(manager: ProviderManager) {
         }
 
         OutlinedButton(
-            onClick = { editTarget = null; showEditor = true },
+            onClick = { editTarget = null; editorRequiresApiKey = false; showEditor = true },
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(17.dp)
         ) {
@@ -197,8 +359,15 @@ fun ProviderModelsScreen(manager: ProviderManager) {
         ProviderEditorDialog(
             manager = manager,
             initial = editTarget,
-            onDismiss = { showEditor = false; editTarget = null },
-            onSaved = { refresh(); showEditor = false; editTarget = null; status = "Настройки провайдера сохранены" }
+            requiresApiKey = editorRequiresApiKey,
+            onDismiss = { showEditor = false; editTarget = null; editorRequiresApiKey = false },
+            onSaved = {
+                refresh()
+                showEditor = false
+                editTarget = null
+                editorRequiresApiKey = false
+                status = "Настройки провайдера сохранены"
+            }
         )
     }
 }
@@ -207,6 +376,7 @@ fun ProviderModelsScreen(manager: ProviderManager) {
 private fun ProviderEditorDialog(
     manager: ProviderManager,
     initial: ProviderConfig?,
+    requiresApiKey: Boolean = false,
     onDismiss: () -> Unit,
     onSaved: () -> Unit
 ) {
@@ -219,6 +389,7 @@ private fun ProviderEditorDialog(
     var apiKey by remember(initial?.id) { mutableStateOf("") }
     var supportsReasoning by remember(initial?.id) { mutableStateOf(initial?.supportsReasoning ?: false) }
     var supportsImageApi by remember(initial?.id) { mutableStateOf(initial?.supportsImageApi ?: false) }
+    var requireApiKeyForOpenAiCompatible by remember(initial?.id) { mutableStateOf(requiresApiKey) }
     var typeMenu by remember { mutableStateOf(false) }
     var loading by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
@@ -247,6 +418,9 @@ private fun ProviderEditorDialog(
                                     baseUrl = defaultBaseUrl(option)
                                     supportsReasoning = false
                                     supportsImageApi = false
+                                    if (option != ProviderType.OPENAI_COMPATIBLE) {
+                                        requireApiKeyForOpenAiCompatible = false
+                                    }
                                     if (name.isBlank()) name = option.displayName()
                                     typeMenu = false
                                 }
@@ -264,10 +438,25 @@ private fun ProviderEditorDialog(
                 )
                 OutlinedTextField(
                     value = apiKey, onValueChange = { apiKey = it },
-                    label = { Text(if (initial == null) "API-ключ" else "Новый API-ключ (необязательно)") },
+                    label = {
+                        Text(
+                            when {
+                                type == ProviderType.OPENAI_COMPATIBLE && requireApiKeyForOpenAiCompatible -> "API-ключ (обязателен)"
+                                initial == null -> "API-ключ"
+                                else -> "Новый API-ключ (необязательно)"
+                            }
+                        )
+                    },
                     visualTransformation = PasswordVisualTransformation(),
                     singleLine = true, modifier = Modifier.fillMaxWidth()
                 )
+                if (type == ProviderType.OPENAI_COMPATIBLE && requireApiKeyForOpenAiCompatible) {
+                    Text(
+                        "Для выбранного бесплатного маршрута нужен личный ключ провайдера. Без него подключение не сохранится.",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
                 if (type == ProviderType.FREELLMAPI) {
                     Text(
                         "FreeLLMAPI — отдельный шлюз, который нужно запустить самостоятельно. Добавь бесплатные источники в его панели и вставь unified API key. Адрес 127.0.0.1 работает, только если шлюз запущен на этом телефоне; для другого устройства укажи его локальный IP.",
@@ -373,7 +562,10 @@ private fun ProviderEditorDialog(
         confirmButton = {
             TextButton(
                 enabled = !loading && name.isNotBlank() && baseUrl.isNotBlank() && model.isNotBlank() &&
-                    (type == ProviderType.OLLAMA || type == ProviderType.OPENAI_COMPATIBLE || apiKey.isNotBlank() || (initial != null && !manager.apiKey(initial.id).isNullOrBlank())),
+                    (type == ProviderType.OLLAMA ||
+                        (type == ProviderType.OPENAI_COMPATIBLE && !requireApiKeyForOpenAiCompatible) ||
+                        apiKey.isNotBlank() ||
+                        (initial != null && !manager.apiKey(initial.id).isNullOrBlank())),
                 onClick = {
                     runCatching {
                         manager.saveProvider(
