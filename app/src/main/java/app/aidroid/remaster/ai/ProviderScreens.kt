@@ -122,6 +122,11 @@ fun ProviderModelsScreen(manager: ProviderManager) {
             )
         }
 
+        FreeLlmApiSetupCard(
+            manager = manager,
+            onConnected = { refresh(); status = "FreeLLMAPI подключён и назначен основным маршрутом." }
+        )
+
         GlassPanel(modifier = Modifier.fillMaxWidth(), cornerRadius = 24) {
             Column(Modifier.fillMaxWidth().padding(17.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(

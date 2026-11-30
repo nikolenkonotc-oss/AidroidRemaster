@@ -424,3 +424,16 @@ Debug package name: app.aidroid.remaster.debug.
 - Не ломай local-only режим ради необязательного Firebase.
 - Не выполняй широкую переработку UI без скриншотов/сравнения и проверки performance.
 - При завершении задачи всегда сообщай точный commit и отдельно перечисляй: что изменено, что проверено, что осталось непроверенным.
+
+
+## 17. FreeLLMAPI: локальный Android router
+
+- FreeLLMAPI подключается как основной бесплатный OpenAI-compatible router через `http://127.0.0.1:3001/v1`; модель по умолчанию — `auto`.
+- Установка выполняется отдельным `FreeLlmApiInstaller` через существующий Termux RUN_COMMAND bridge. Aidroid проверяет/устанавливает Node.js LTS и Git, клонирует upstream repository в `~/aidroid/freellmapi`, устанавливает npm-зависимости, генерирует `.env` с отдельным `ENCRYPTION_KEY` и правами файла 0600, затем запускает сервер только на loopback.
+- При обновлении управляемой копии используется `git pull --ff-only`; если есть локальные tracked changes или origin не совпадает с официальным upstream, обновление останавливается без сброса пользовательских изменений.
+- Для Aidroid автоматически создаётся случайная локальная dashboard-учётная запись. Её email/password и отдельный client-profile token хранятся через `ProviderManager.setToolCredential` (SecureCredentialStore); сам client-profile token используется только для inference API.
+- На новом экземпляре upstream FreeLLMAPI сам включает поддерживаемые keyless providers после загрузки каталога. Aidroid также вызывает upstream endpoint включения доступных keyless providers, затем загружает модели и назначает `auto` активным маршрутом.
+- Для перезапуска после перезагрузки Aidroid записывает скрипт в `~/.termux/boot/`. Его запуск требует Termux:Boot, установленного из того же источника и открытого пользователем один раз. Termux:API и `termux-wake-lock` используются опционально, когда add-on доступен.
+- Ограничения: Termux из F-Droid и системное разрешение RUN_COMMAND должны быть установлены/выданы пользователем; при необходимости пользователь один раз включает `allow-external-apps=true` в Termux. Android не позволяет Aidroid тихо устанавливать эти приложения или выдавать разрешения. Экспериментальная Termux-схема upstream не гарантирует непрерывную работу после aggressive battery management.
+- Aidroid не создаёт аккаунты и API-ключи сторонних LLM providers. Источники без ключей включаются автоматически, остальные требуют собственных ключей пользователя. Объём «10.1B tokens/month» из upstream README — совокупная заявленная ёмкость свободных тарифов, а не персональная квота.
+- Каталог моделей FreeLLMAPI обновляет самостоятельно по upstream policy; free snapshot может отставать от live catalog. Код самого upstream router обновляется при следующем provisioning/recovery, если сервер не отвечает и управляемая копия может быть безопасно обновлена. Не утверждать, что server runtime уже имеет независимый unattended source-code updater.

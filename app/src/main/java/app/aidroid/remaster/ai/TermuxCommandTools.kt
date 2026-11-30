@@ -188,6 +188,52 @@ object TermuxCommandTools {
     }
 
     /**
+     * Runs an app-owned Termux maintenance command. Unlike agent-issued shell
+     * commands, setup/update operations need a longer result window because
+     * package installation and npm dependency resolution can take several
+     * minutes on a phone. Only Aidroid's fixed, reviewed commands should call
+     * this method; root and ADB commands are deliberately rejected.
+     */
+    suspend fun executeManagedSetupCommand(
+        context: Context,
+        command: String,
+        timeoutMs: Long = 10 * 60 * 1000L
+    ): String {
+        val clean = validateShellCommand(command)
+        require(!clean.startsWith("su", ignoreCase = true) &&
+            !Regex("(^|\\s)adb(\\s|$)", RegexOption.IGNORE_CASE).containsMatchIn(clean)
+        ) {
+            "Установка FreeLLMAPI не может выполнять root- или ADB-команды."
+        }
+        ensureTermuxInstalled(context)
+        val timeout = timeoutMs.coerceIn(30_000L, 15 * 60 * 1000L)
+        val result = executeTermux(
+            context = context,
+            arguments = listOf("-c", clean),
+            timeoutOverrideMs = timeout
+        )
+        if (result.internalErrorCode != Activity.RESULT_OK) {
+            throw IllegalStateException(
+                result.internalErrorMessage.ifBlank { "Termux не смог выполнить этап настройки FreeLLMAPI." }
+            )
+        }
+        if (result.exitCode != 0) {
+            val output = listOf(result.stdout, result.stderr)
+                .filter { it.isNotBlank() }
+                .joinToString("\n")
+                .takeLast(MAX_OUTPUT_CHARS)
+            throw IllegalStateException(
+                "Этап настройки FreeLLMAPI завершился с кодом ${result.exitCode}." +
+                    if (output.isBlank()) "" else "\n$output"
+            )
+        }
+        return listOf(result.stdout, result.stderr)
+            .filter { it.isNotBlank() }
+            .joinToString("\n")
+            .takeLast(MAX_OUTPUT_CHARS)
+    }
+
+    /**
      * Extracts the payload from the explicit "su -c ..." form. The Android
      * su binary is then launched by Aidroid itself, so KernelSU authorizes the
      * Aidroid package instead of Termux.
@@ -346,7 +392,8 @@ object TermuxCommandTools {
 
     private suspend fun executeTermux(
         context: Context,
-        arguments: List<String>
+        arguments: List<String>,
+        timeoutOverrideMs: Long? = null
     ): TermuxCommandResult {
         val executionId = uniqueExecutionId()
         val deferred = CompletableDeferred<TermuxCommandResult>()
@@ -401,7 +448,7 @@ object TermuxCommandTools {
         }
 
         val commandLine = arguments.joinToString(" ")
-        val timeout = if (Regex("(^|\\s)adb(\\s|$)", RegexOption.IGNORE_CASE).containsMatchIn(commandLine)) {
+        val timeout = timeoutOverrideMs ?: if (Regex("(^|\\s)adb(\\s|$)", RegexOption.IGNORE_CASE).containsMatchIn(commandLine)) {
             45_000L
         } else {
             TERMUX_COMMAND_TIMEOUT_MS
