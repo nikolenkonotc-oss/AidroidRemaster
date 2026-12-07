@@ -70,7 +70,7 @@ fun LivingCorePrimaryButton(
         label = "living-core-primary-elevation"
     )
     val sheen = rememberInfiniteTransition(label = "living-core-primary-sheen")
-    val sheenProgress by sheen.animateFloat(
+    val sheenProgress = sheen.animateFloat(
         initialValue = -0.45f,
         targetValue = 1.45f,
         animationSpec = infiniteRepeatable(
@@ -116,7 +116,7 @@ fun LivingCorePrimaryButton(
                 onDrawWithContent {
                     drawContent()
                     if (enabled && !pressed) {
-                        val left = (size.width + sheenWidth) * sheenProgress - sheenWidth
+                        val left = (size.width + sheenWidth) * sheenProgress.value - sheenWidth
                         drawRoundRect(
                             brush = Brush.linearGradient(
                                 colors = listOf(
