@@ -820,9 +820,6 @@ internal fun GlassPanel(
             Modifier.matchParentSize().livingCoreEdgeStroke(
                 motion = motion,
                 cornerRadius = cornerRadius.dp,
-                dark = dark,
-                primary = accent,
-                secondary = secondary,
                 strokeWidth = if (highlighted) 1.55.dp else 1.25.dp,
                 intensity = if (highlighted) 1.25f else 1f
             )
@@ -838,7 +835,7 @@ private fun HomeScreen(
     onOpenModels: () -> Unit
 ) {
     val dark = MaterialTheme.colorScheme.background.red < 0.2f
-    val motion = LocalAuroraMotionState.current
+    val motion = LocalLivingCoreMotion.current
     val activeProvider = remember(providerManager) { providerManager.activeProvider() }
     val providerCount = remember(providerManager) { providerManager.providers().size }
     val heroText = Color(0xFFF2F3F5)
