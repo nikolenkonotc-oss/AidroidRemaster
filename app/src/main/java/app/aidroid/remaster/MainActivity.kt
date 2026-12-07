@@ -1442,6 +1442,17 @@ private fun AidroidBottomBar(
     val currentSelectedIndex by rememberUpdatedState(selectedIndex)
     var previewSelectedIndex by remember { mutableIntStateOf(selectedIndex) }
 
+    val dockSheenTransition = rememberInfiniteTransition(label = "living-core-dock-sheen")
+    val dockSheenProgress by dockSheenTransition.animateFloat(
+        initialValue = -0.55f,
+        targetValue = 1.55f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(6200, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "living-core-dock-sheen-progress"
+    )
+
     LaunchedEffect(selectedIndex) {
         previewSelectedIndex = selectedIndex
     }
@@ -1489,11 +1500,33 @@ private fun AidroidBottomBar(
                             )
                         )
                         .border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(21.dp))
+                        .drawWithCache {
+                            val sheenWidth = size.width * 0.30f
+                            val sheenRadius = CornerRadius(21.dp.toPx())
+                            onDrawWithContent {
+                                drawContent()
+                                val left = (size.width + sheenWidth) * dockSheenProgress - sheenWidth
+                                drawRoundRect(
+                                    brush = Brush.linearGradient(
+                                        colors = listOf(
+                                            Color.Transparent,
+                                            Color.White.copy(alpha = 0.075f),
+                                            Color.Transparent
+                                        ),
+                                        start = Offset(left, 0f),
+                                        end = Offset(left + sheenWidth, size.height)
+                                    ),
+                                    topLeft = Offset(left, 0f),
+                                    size = Size(sheenWidth, size.height),
+                                    cornerRadius = sheenRadius
+                                )
+                            }
+                        }
                 )
 
-                // Dragging starts on the currently selected destination. The gesture
-                // moves the active selection across the dock without drawing a thumb,
-                // tile, border, or per-tab background.
+                // Dragging starts on the currently selected destination. The pearl
+                // selection pill follows the finger as a lightweight preview; navigation
+                // commits only once, when the drag is released.
                 Box(
                     Modifier.fillMaxSize()
                         .pointerInput(tabWidthPx, availableWidthPx) {
