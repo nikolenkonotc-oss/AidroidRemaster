@@ -1384,7 +1384,7 @@ private fun AidroidBottomBar(
     var previewSelectedIndex by remember { mutableIntStateOf(selectedIndex) }
 
     val dockSheenTransition = rememberInfiniteTransition(label = "living-core-dock-sheen")
-    val dockSheenProgress by dockSheenTransition.animateFloat(
+    val dockSheenProgress = dockSheenTransition.animateFloat(
         initialValue = -0.55f,
         targetValue = 1.55f,
         animationSpec = infiniteRepeatable(
@@ -1446,7 +1446,7 @@ private fun AidroidBottomBar(
                             val sheenRadius = CornerRadius(21.dp.toPx())
                             onDrawWithContent {
                                 drawContent()
-                                val left = (size.width + sheenWidth) * dockSheenProgress - sheenWidth
+                                val left = (size.width + sheenWidth) * dockSheenProgress.value - sheenWidth
                                 drawRoundRect(
                                     brush = Brush.linearGradient(
                                         colors = listOf(
