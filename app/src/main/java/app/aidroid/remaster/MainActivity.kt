@@ -166,6 +166,7 @@ import app.aidroid.remaster.ui.LivingCoreSecondaryButton
 import app.aidroid.remaster.ui.LivingCoreBackdrop
 import app.aidroid.remaster.ui.LivingCoreBottomDock
 import app.aidroid.remaster.ui.LivingCoreTopBar
+import app.aidroid.remaster.ui.LivingCorePanel
 import app.aidroid.remaster.ui.LocalLivingCoreMotion
 import app.aidroid.remaster.ui.livingCoreEdgeStroke
 import app.aidroid.remaster.ui.parseMarkdownMessage
@@ -749,85 +750,6 @@ private fun AgentActionApprovalDialog(
 }
 
 @Composable
-internal fun GlassPanel(
-    modifier: Modifier = Modifier,
-    cornerRadius: Int = 26,
-    highlighted: Boolean = false,
-    animateShadow: Boolean = false,
-    shadowElevation: androidx.compose.ui.unit.Dp? = null,
-    content: @Composable BoxScope.() -> Unit
-) {
-    val dark = MaterialTheme.colorScheme.background.red < 0.2f
-    val motion = LocalLivingCoreMotion.current
-    val targetShadow = shadowElevation ?: if (dark) 13.dp else 9.dp
-    val animatedShadow by animateDpAsState(
-        targetValue = targetShadow,
-        animationSpec = spring(dampingRatio = 0.96f, stiffness = Spring.StiffnessMediumLow),
-        label = "glass-surface-shadow"
-    )
-    val panelShadow = if (animateShadow) animatedShadow else targetShadow
-    val shape = RoundedCornerShape(cornerRadius.dp)
-    val accent = MaterialTheme.colorScheme.primary
-    val secondary = MaterialTheme.colorScheme.secondary
-
-    val panelColors = if (dark) {
-        listOf(
-            if (highlighted) Color(0xFF252A31).copy(alpha = 0.88f) else Color(0xFF1A1E24).copy(alpha = 0.84f),
-            Color(0xFF14181E).copy(alpha = 0.92f),
-            Color(0xFF0B0E12).copy(alpha = 0.96f)
-        )
-    } else {
-        listOf(
-            if (highlighted) Color(0xFFF0EFFF).copy(alpha = 0.64f) else Color(0xFFE5EAF5).copy(alpha = 0.58f),
-            Color(0xFFD8E1F0).copy(alpha = 0.52f),
-            Color(0xFFC5D1E4).copy(alpha = 0.56f)
-        )
-    }
-    val edge = if (dark) Color.White.copy(alpha = if (highlighted) 0.19f else 0.12f) else Color.White.copy(alpha = 0.54f)
-    val glassStyle = remember(highlighted, shape, dark) {
-        GlassStyle.regular.then {
-            shape(shape)
-            tint(
-                if (dark) Color(0xFFB8BEC8).copy(alpha = if (highlighted) 0.075f else 0.045f)
-                else Color(0xFFE9F0FF).copy(alpha = if (highlighted) 0.18f else 0.14f)
-            )
-            optics(
-                GlassOptics(
-                    refractionStrength = 0f,
-                    refractionHeightFraction = 0f,
-                    refractionDisplacement = 0.dp,
-                    blurRadius = OpticalSizeValue.Fixed(if (highlighted) 18.dp else 15.dp)
-                )
-            )
-            specularIntensity(0f)
-            ambientResponse(0.26f)
-            edgeSoftness(12.dp)
-        }
-    }
-    Box(
-        modifier = modifier
-            .shadow(panelShadow, shape, clip = false)
-            .clip(shape)
-            .background(Brush.linearGradient(panelColors))
-            // Keep this card surface as a single rounded Compose layer.
-            // Applying Haze glass here creates a rectangular offscreen patch
-            // inside the rounded card on affected Android renderers.
-            .clip(shape)
-            .border(1.dp, edge, shape)
-    ) {
-        content()
-        Box(
-            Modifier.matchParentSize().livingCoreEdgeStroke(
-                motion = motion,
-                cornerRadius = cornerRadius.dp,
-                strokeWidth = if (highlighted) 1.55.dp else 1.25.dp,
-                intensity = if (highlighted) 1.25f else 1f
-            )
-        )
-    }
-}
-
-@Composable
 private fun HomeScreen(
     language: UiLanguage,
     providerManager: ProviderManager,
@@ -870,7 +792,7 @@ private fun HomeScreen(
             }
         }
         item {
-            GlassPanel(modifier = Modifier.fillMaxWidth(), cornerRadius = 32, highlighted = true) {
+            LivingCorePanel(modifier = Modifier.fillMaxWidth(), cornerRadius = 32, highlighted = true) {
                 Box(Modifier.fillMaxWidth().heightIn(min = 226.dp)) {
                     Box(
                         Modifier.size(250.dp).align(Alignment.CenterEnd)
@@ -1019,7 +941,7 @@ private fun QuickCard(
         spring(dampingRatio = 0.64f, stiffness = Spring.StiffnessMedium),
         label = "quick-card-scale"
     )
-    GlassPanel(
+    LivingCorePanel(
         modifier = modifier.graphicsLayer {
             scaleX = scale
             scaleY = scale
@@ -1196,7 +1118,7 @@ private fun ChatWorkspace(
 @Composable
 private fun ConversationLoadingState() {
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        GlassPanel(modifier = Modifier.size(92.dp), cornerRadius = 26) {
+        LivingCorePanel(modifier = Modifier.size(92.dp), cornerRadius = 26) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator(
                     modifier = Modifier.size(30.dp),
@@ -1455,7 +1377,7 @@ private fun ChatListScreen(
                     .filter { it.title.contains(query, ignoreCase = true) }
                 if (targetChats.isEmpty()) {
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        GlassPanel(modifier = Modifier.fillMaxWidth(), cornerRadius = 28, highlighted = true) {
+                        LivingCorePanel(modifier = Modifier.fillMaxWidth(), cornerRadius = 28, highlighted = true) {
                             Column(
                                 Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 30.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -1576,7 +1498,7 @@ private fun ChatListItem(
     val pressed by interaction.collectIsPressedAsState()
     val cardShape = RoundedCornerShape(21.dp)
     val scale by animateFloatAsState(if (pressed) 0.985f else 1f, tween(160), label = "chat-row-scale")
-    GlassPanel(
+    LivingCorePanel(
         modifier = Modifier.fillMaxWidth().graphicsLayer {
             scaleX = scale
             scaleY = scale
@@ -2012,7 +1934,7 @@ private fun ConversationScreen(
     }
 
     Column(Modifier.fillMaxSize().padding(horizontal = 14.dp)) {
-        GlassPanel(modifier = Modifier.fillMaxWidth().padding(bottom = 9.dp), cornerRadius = 21) {
+        LivingCorePanel(modifier = Modifier.fillMaxWidth().padding(bottom = 9.dp), cornerRadius = 21) {
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 5.dp, vertical = 5.dp),
                 verticalAlignment = Alignment.CenterVertically
@@ -2140,7 +2062,7 @@ private fun ConversationScreen(
                                 ),
                                 horizontalArrangement = if (isUser) Arrangement.End else Arrangement.Start
                             ) {
-                                GlassPanel(
+                                LivingCorePanel(
                                     modifier = Modifier.then(if (isUser) Modifier.widthIn(max = 320.dp) else Modifier.fillMaxWidth())
                                         .graphicsLayer {
                                             val progress = entryProgress.value
@@ -2234,7 +2156,7 @@ private fun ConversationScreen(
                     ) { showWelcome ->
                         if (showWelcome) {
                             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                GlassPanel(modifier = Modifier.fillMaxWidth(), cornerRadius = 27) {
+                                LivingCorePanel(modifier = Modifier.fillMaxWidth(), cornerRadius = 27) {
                                     Column(
                                         Modifier.fillMaxWidth().padding(24.dp),
                                         horizontalAlignment = Alignment.CenterHorizontally,
@@ -2382,7 +2304,7 @@ private fun ConversationScreen(
 
         }
 
-        GlassPanel(modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 9.dp), cornerRadius = 25) {
+        LivingCorePanel(modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 9.dp), cornerRadius = 25) {
             Column(
                 Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
                 verticalArrangement = Arrangement.spacedBy(5.dp)
@@ -2665,7 +2587,7 @@ private fun ConversationScreen(
                                 tint = MaterialTheme.colorScheme.primary
                             )
                         }
-                        GlassPanel(
+                        LivingCorePanel(
                             modifier = Modifier.fillMaxSize(),
                             cornerRadius = 25
                         ) {
@@ -3287,7 +3209,7 @@ private fun GlowSendButton(enabled: Boolean, loading: Boolean = false, onClick: 
 private fun PlaceholderScreen(title: String, description: String, icon: androidx.compose.ui.graphics.vector.ImageVector) {
     Column(Modifier.fillMaxSize().padding(19.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Text(title, color = MaterialTheme.colorScheme.onBackground, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-        GlassPanel(modifier = Modifier.fillMaxWidth(), cornerRadius = 28) {
+        LivingCorePanel(modifier = Modifier.fillMaxWidth(), cornerRadius = 28) {
             Column(Modifier.fillMaxWidth().padding(22.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 Box(
                     Modifier.size(54.dp).clip(RoundedCornerShape(18.dp))
@@ -3308,7 +3230,7 @@ private fun SettingsScreen(
 ) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp), verticalArrangement = Arrangement.spacedBy(15.dp)) {
         Text("Профиль", color = MaterialTheme.colorScheme.onBackground, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-        GlassPanel(
+        LivingCorePanel(
             modifier = Modifier.fillMaxWidth().pressScaleClickable(onClick = onOpenAccount, clipShape = RoundedCornerShape(24.dp)),
             cornerRadius = 24
         ) {
@@ -3437,7 +3359,7 @@ private fun AccountSignInOptions(
     onLocalContinue: () -> Unit
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        GlassPanel(modifier = Modifier.fillMaxWidth(), cornerRadius = 28, highlighted = true) {
+        LivingCorePanel(modifier = Modifier.fillMaxWidth(), cornerRadius = 28, highlighted = true) {
             Column(
                 Modifier.fillMaxWidth().padding(22.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -3505,7 +3427,7 @@ private fun AccountSignInOptions(
             enter = fadeIn(tween(180)) + expandVertically(tween(200)),
             exit = fadeOut(tween(120)) + shrinkVertically(tween(150))
         ) {
-            GlassPanel(modifier = Modifier.fillMaxWidth(), cornerRadius = 18) {
+            LivingCorePanel(modifier = Modifier.fillMaxWidth(), cornerRadius = 18) {
                 Row(
                     Modifier.fillMaxWidth().padding(14.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -3557,7 +3479,7 @@ private fun ProfileEditor(
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        GlassPanel(modifier = Modifier.fillMaxWidth(), cornerRadius = 27, highlighted = true) {
+        LivingCorePanel(modifier = Modifier.fillMaxWidth(), cornerRadius = 27, highlighted = true) {
             Column(
                 Modifier.fillMaxWidth().padding(18.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -3597,7 +3519,7 @@ private fun ProfileEditor(
             }
         }
 
-        GlassPanel(modifier = Modifier.fillMaxWidth(), cornerRadius = 24) {
+        LivingCorePanel(modifier = Modifier.fillMaxWidth(), cornerRadius = 24) {
             Column(
                 Modifier.fillMaxWidth().padding(17.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -3643,7 +3565,7 @@ private fun ProfileEditor(
         }
 
         if (profile.email.isNotBlank()) {
-            GlassPanel(modifier = Modifier.fillMaxWidth(), cornerRadius = 22) {
+            LivingCorePanel(modifier = Modifier.fillMaxWidth(), cornerRadius = 22) {
                 Row(
                     Modifier.fillMaxWidth().padding(16.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -3660,7 +3582,7 @@ private fun ProfileEditor(
         }
 
         if (profile.accountType == "google") {
-            GlassPanel(modifier = Modifier.fillMaxWidth(), cornerRadius = 23, highlighted = true) {
+            LivingCorePanel(modifier = Modifier.fillMaxWidth(), cornerRadius = 23, highlighted = true) {
                 Column(
                     Modifier.fillMaxWidth().padding(17.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -3824,7 +3746,7 @@ private fun Context.findActivity(): Activity? {
 
 @Composable
 private fun InfoCard(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, description: String) {
-    GlassPanel(modifier = Modifier.fillMaxWidth(), cornerRadius = 23) {
+    LivingCorePanel(modifier = Modifier.fillMaxWidth(), cornerRadius = 23) {
         Row(
             Modifier.fillMaxWidth().padding(17.dp),
             horizontalArrangement = Arrangement.spacedBy(13.dp),
