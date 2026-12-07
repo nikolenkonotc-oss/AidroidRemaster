@@ -160,6 +160,7 @@ import app.aidroid.remaster.data.local.ChatEntity
 import app.aidroid.remaster.data.local.MessageEntity
 import app.aidroid.remaster.ui.fixedDimensionScale
 import app.aidroid.remaster.ui.MarkdownMessageBlock
+import app.aidroid.remaster.ui.LivingCoreOrb
 import app.aidroid.remaster.ui.parseMarkdownMessage
 import app.aidroid.remaster.ui.withSoftBreakOpportunities
 import kotlinx.coroutines.CancellationException
@@ -1269,50 +1270,15 @@ private fun HomeScreen(
                                     onClick = if (activeProvider != null) onOpenChats else onOpenModels
                                 )
                             }
-                            Box(
-                                Modifier.size(112.dp)
+                            LivingCoreOrb(
+                                modifier = Modifier
+                                    .size(128.dp)
                                     .graphicsLayer {
                                         val phase = motion.value
-                                        rotationZ = -4f + sin(phase * 2f * PI).toFloat() * 2.2f
-                                        translationY = cos(phase * 2f * PI).toFloat() * 4.dp.toPx()
-                                        shadowElevation = 24.dp.toPx()
-                                        shape = RoundedCornerShape(31.dp)
-                                        clip = true
+                                        rotationZ = sin(phase * 2f * PI).toFloat() * 1.2f
+                                        translationY = cos(phase * 2f * PI).toFloat() * 2.5.dp.toPx()
                                     }
-                                    .background(
-                                        Brush.linearGradient(
-                                            listOf(Color(0xFFBFC4CC), Color(0xFF555C66), Color(0xFF15191F))
-                                        ),
-                                        RoundedCornerShape(31.dp)
-                                    )
-                                    .border(
-                                        1.5.dp,
-                                        Color.White.copy(alpha = if (dark) 0.70f else 0.90f),
-                                        RoundedCornerShape(31.dp)
-                                    ),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Box(
-                                    Modifier.size(88.dp).clip(RoundedCornerShape(26.dp))
-                                        .background(
-                                            Brush.radialGradient(
-                                                listOf(
-                                                    if (dark) Color(0xFFD4D8DE).copy(alpha = 0.64f) else Color(0xFFACB2BC).copy(alpha = 0.42f),
-                                                    Color.Transparent
-                                                )
-                                            )
-                                        ),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        Icons.Filled.AutoAwesome,
-                                        contentDescription = null,
-                                        tint = if (dark) Color(0xFFF0F1F3) else Color(0xFF8C929C),
-                                        modifier = Modifier.size(58.dp)
-                                    )
-                                }
-                            }
-                        }
+                            )                        }
                     }
                 }
             }
