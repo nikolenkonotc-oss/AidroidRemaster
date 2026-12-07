@@ -1281,8 +1281,7 @@ private fun HomeScreen(
                                     }
                                     .background(
                                         Brush.linearGradient(
-                                            if (dark) listOf(Color(0xFF9FA5AF), Color(0xFF444A54), Color(0xFF181C23))
-                                            else listOf(Color(0xFFF0E4FF), Color(0xFFD2DDF2), Color(0xFFB7E8E8))
+                                            listOf(Color(0xFFBFC4CC), Color(0xFF555C66), Color(0xFF15191F))
                                         ),
                                         RoundedCornerShape(31.dp)
                                     )
@@ -1609,12 +1608,12 @@ private fun AidroidBottomBar(
                         screens.forEachIndexed { index, screen ->
                             val selected = previewSelectedIndex == index
                             val iconTint by animateColorAsState(
-                                targetValue = Color(0xFFE7E9ED),
+                                targetValue = if (selected) Color(0xFFF0F1F3) else Color(0xFF7E858F),
                                 animationSpec = tween(135, easing = FastOutSlowInEasing),
                                 label = "nav-icon-tint"
                             )
                             val labelTint by animateColorAsState(
-                                targetValue = Color(0xFFD8DCE2),
+                                targetValue = if (selected) Color(0xFFE2E5E9) else Color(0xFF737A84),
                                 animationSpec = tween(145, easing = FastOutSlowInEasing),
                                 label = "nav-label-tint"
                             )
