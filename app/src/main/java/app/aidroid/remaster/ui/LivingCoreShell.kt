@@ -32,6 +32,7 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -282,6 +283,62 @@ private fun LivingCoreGlassSurface(
                 cornerRadius = cornerRadius.dp,
                 strokeWidth = 1.05.dp,
                 intensity = if (highlighted) 1.15f else 0.85f
+            )
+        )
+    }
+}
+
+@Composable
+internal fun LivingCorePanel(
+    modifier: Modifier = Modifier,
+    cornerRadius: Int = 26,
+    highlighted: Boolean = false,
+    animateShadow: Boolean = false,
+    shadowElevation: androidx.compose.ui.unit.Dp? = null,
+    content: @Composable BoxScope.() -> Unit
+) {
+    val dark = MaterialTheme.colorScheme.background.red < 0.2f
+    val motion = LocalLivingCoreMotion.current
+    val targetShadow = shadowElevation ?: if (dark) 13.dp else 9.dp
+    val animatedShadow by animateDpAsState(
+        targetValue = targetShadow,
+        animationSpec = spring(dampingRatio = 0.96f, stiffness = Spring.StiffnessMediumLow),
+        label = "glass-surface-shadow"
+    )
+    val panelShadow = if (animateShadow) animatedShadow else targetShadow
+    val shape = RoundedCornerShape(cornerRadius.dp)
+    val panelColors = if (dark) {
+        listOf(
+            if (highlighted) Color(0xFF252A31).copy(alpha = 0.88f) else Color(0xFF1A1E24).copy(alpha = 0.84f),
+            Color(0xFF14181E).copy(alpha = 0.92f),
+            Color(0xFF0B0E12).copy(alpha = 0.96f)
+        )
+    } else {
+        listOf(
+            if (highlighted) Color(0xFFE6E8EC).copy(alpha = 0.78f) else Color(0xFFD8DCE2).copy(alpha = 0.68f),
+            Color(0xFFBEC3CB).copy(alpha = 0.66f),
+            Color(0xFFAEB4BD).copy(alpha = 0.62f)
+        )
+    }
+    val edge = if (dark) Color.White.copy(alpha = if (highlighted) 0.19f else 0.12f) else Color.White.copy(alpha = 0.54f)
+    Box(
+        modifier = modifier
+            .shadow(panelShadow, shape, clip = false)
+            .clip(shape)
+            .background(Brush.linearGradient(panelColors))
+            // Keep this card surface as a single rounded Compose layer.
+            // Applying Haze glass here creates a rectangular offscreen patch
+            // inside the rounded card on affected Android renderers.
+            .clip(shape)
+            .border(1.dp, edge, shape)
+    ) {
+        content()
+        Box(
+            Modifier.matchParentSize().livingCoreEdgeStroke(
+                motion = motion,
+                cornerRadius = cornerRadius.dp,
+                strokeWidth = if (highlighted) 1.55.dp else 1.25.dp,
+                intensity = if (highlighted) 1.25f else 1f
             )
         )
     }
