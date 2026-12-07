@@ -2,7 +2,7 @@ name: Android CI
 
 on:
   push:
-    branches: [ main, develop, fix/compose-ui-root-causes, feature/agent-provider-system ]
+    branches: [ main, develop, fix/compose-ui-root-causes, feature/agent-provider-system, feature/living-core-ui-rebuild ]
   pull_request:
     branches: [ main, develop ]
   workflow_dispatch:
