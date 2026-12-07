@@ -163,6 +163,11 @@ import app.aidroid.remaster.ui.MarkdownMessageBlock
 import app.aidroid.remaster.ui.LivingCoreOrb
 import app.aidroid.remaster.ui.LivingCorePrimaryButton
 import app.aidroid.remaster.ui.LivingCoreSecondaryButton
+import app.aidroid.remaster.ui.LivingCoreBackdrop
+import app.aidroid.remaster.ui.LivingCoreBottomDock
+import app.aidroid.remaster.ui.LivingCoreTopBar
+import app.aidroid.remaster.ui.LocalLivingCoreMotion
+import app.aidroid.remaster.ui.livingCoreEdgeStroke
 import app.aidroid.remaster.ui.parseMarkdownMessage
 import app.aidroid.remaster.ui.withSoftBreakOpportunities
 import kotlinx.coroutines.CancellationException
@@ -198,88 +203,13 @@ private val Violet = Color(0xFF9298A2)
 private val VioletBright = Color(0xFFC9CDD4)
 private val Cyan = Color(0xFFADB4BE)
 
-private val LocalAuroraMotionState = staticCompositionLocalOf<State<Float>> {
-    mutableFloatStateOf(0f)
-}
-private val LocalAuroraHazeState = staticCompositionLocalOf<HazeState?> { null }
-
-/**
- * A layered pearl rim: a diffused halo plus a narrow moving specular highlight.
- * Reads the shared animation only during draw, not during composition.
- */
-private fun Modifier.auroraEdgeStroke(
-    motion: State<Float>,
-    cornerRadius: androidx.compose.ui.unit.Dp,
-    dark: Boolean,
-    primary: Color,
-    secondary: Color,
-    strokeWidth: androidx.compose.ui.unit.Dp = 1.2.dp,
-    intensity: Float = 1f
-): Modifier = drawWithCache {
-    val radiusPx = cornerRadius.toPx()
-    val strokePx = strokeWidth.toPx()
-    onDrawWithContent {
-        drawContent()
-        val phase = motion.value.coerceIn(0f, 1f)
-        val travel = size.width.coerceAtLeast(size.height).coerceAtLeast(1f) * 1.55f
-        val startX = -travel * 0.56f + travel * 1.12f * phase
-        val pearl = if (dark) 0.78f else 0.92f
-        // Broad, low-contrast pearl tint. Avoid narrow high-intensity
-        // white stops: on rounded glass they read as isolated glowing dots.
-        // No white specular stops: they create isolated bright dots on curved edges.
-        val colors = listOf(
-            primary.copy(alpha = 0.18f * intensity),
-            secondary.copy(alpha = 0.16f * intensity),
-            primary.copy(alpha = 0.12f * intensity)
-        )
-        val sweep = Brush.linearGradient(
-            colors = colors,
-            start = Offset(startX, 0f),
-            end = Offset(startX + travel, size.height)
-        )
-        val rectSize = Size(
-            (size.width - strokePx).coerceAtLeast(0f),
-            (size.height - strokePx).coerceAtLeast(0f)
-        )
-        val rectOrigin = Offset(strokePx / 2f, strokePx / 2f)
-        val radius = CornerRadius((radiusPx - strokePx / 2f).coerceAtLeast(0f))
-
-        // Soft bloom beneath the crisp contour.
-        drawRoundRect(
-            brush = Brush.linearGradient(
-                colors = colors.map { it.copy(alpha = it.alpha * 0.20f) },
-                start = Offset(startX, 0f),
-                end = Offset(startX + travel, size.height)
-            ),
-            topLeft = rectOrigin,
-            size = rectSize,
-            cornerRadius = radius,
-            style = Stroke(width = strokePx * 4.2f)
-        )
-        drawRoundRect(
-            brush = sweep,
-            topLeft = rectOrigin,
-            size = rectSize,
-            cornerRadius = radius,
-            style = Stroke(width = strokePx)
-        )
-    }
-}
-private enum class UiLanguage {
+internal enum class UiLanguage {
     RU, EN;
     fun text(ru: String, en: String): String = if (this == RU) ru else en
 }
 
 enum class Screen(val label: String) {
     HOME("Главная"), CHAT("Чаты"), AGENT("Агент"), MODELS("Модели"), SETTINGS("Профиль")
-}
-
-private fun Screen.localizedLabel(language: UiLanguage): String = when (this) {
-    Screen.HOME -> language.text("Главная", "Home")
-    Screen.CHAT -> language.text("Чаты", "Chats")
-    Screen.AGENT -> language.text("Агент", "Agent")
-    Screen.MODELS -> language.text("Модели", "Models")
-    Screen.SETTINGS -> language.text("Профиль", "Profile")
 }
 
 private val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -482,17 +412,16 @@ private fun AidroidApp(
             }
         }
         CompositionLocalProvider(
-            LocalAuroraMotionState provides auroraMotion,
-            LocalAuroraHazeState provides hazeState
+            LocalLivingCoreMotion provides auroraMotion
         ) {
             Box(Modifier.fillMaxSize().background(scheme.background)) {
-            AuroraBackdrop(darkTheme, hazeState)
+            LivingCoreBackdrop(hazeState)
             val pendingAction by agentRunner.pendingAction.collectAsState()
             Scaffold(
                 containerColor = Color.Transparent,
                 contentColor = MaterialTheme.colorScheme.onBackground,
                 topBar = {
-                    AidroidTopBar(
+                    LivingCoreTopBar(
                         selectedScreen = selectedScreen,
                         hazeState = hazeState,
                         language = uiLanguage,
@@ -500,7 +429,7 @@ private fun AidroidApp(
                     )
                 },
                 bottomBar = {
-                    AidroidBottomBar(
+                    LivingCoreBottomDock(
                         selectedScreen = selectedScreen,
                         hazeState = hazeState,
                         language = uiLanguage,
@@ -820,58 +749,6 @@ private fun AgentActionApprovalDialog(
 }
 
 @Composable
-private fun AuroraBackdrop(dark: Boolean, hazeState: HazeState) {
-    val motion = LocalAuroraMotionState.current
-    val base = Color(0xFF070809)
-
-    Canvas(Modifier.fillMaxSize().hazeSource(hazeState).background(base)) {
-        val w = size.width
-        val h = size.height
-        val phase = motion.value
-        val driftX = sin(phase * 2.0 * PI).toFloat()
-        val driftY = cos(phase * 2.0 * PI).toFloat()
-        val min = size.minDimension
-
-        drawRect(
-            brush = Brush.linearGradient(
-                colors = listOf(Color(0xFF080A0D), Color(0xFF101318), Color(0xFF070809)),
-                start = Offset.Zero,
-                end = Offset(w, h)
-            )
-        )
-        drawCircle(
-            brush = Brush.radialGradient(
-                listOf(
-                    Color(0xFFB8BEC8).copy(alpha = 0.105f),
-                    Color(0xFF777E89).copy(alpha = 0.035f),
-                    Color.Transparent
-                )
-            ),
-            radius = min * 0.92f,
-            center = Offset(w * (0.12f + driftX * 0.035f), h * (0.18f + driftY * 0.035f))
-        )
-        drawCircle(
-            brush = Brush.radialGradient(
-                listOf(
-                    Color(0xFF8F96A1).copy(alpha = 0.075f),
-                    Color(0xFF6A707A).copy(alpha = 0.025f),
-                    Color.Transparent
-                )
-            ),
-            radius = min * 0.82f,
-            center = Offset(w * (0.90f - driftX * 0.03f), h * (0.68f + driftY * 0.035f))
-        )
-        drawOval(
-            brush = Brush.radialGradient(
-                listOf(Color.White.copy(alpha = 0.035f), Color.Transparent)
-            ),
-            topLeft = Offset(w * 0.06f, h * (0.39f + driftY * 0.015f)),
-            size = Size(w * 0.88f, h * 0.34f)
-        )
-    }
-}
-
-@Composable
 internal fun GlassPanel(
     modifier: Modifier = Modifier,
     cornerRadius: Int = 26,
@@ -881,7 +758,7 @@ internal fun GlassPanel(
     content: @Composable BoxScope.() -> Unit
 ) {
     val dark = MaterialTheme.colorScheme.background.red < 0.2f
-    val motion = LocalAuroraMotionState.current
+    val motion = LocalLivingCoreMotion.current
     val targetShadow = shadowElevation ?: if (dark) 13.dp else 9.dp
     val animatedShadow by animateDpAsState(
         targetValue = targetShadow,
@@ -940,7 +817,7 @@ internal fun GlassPanel(
     ) {
         content()
         Box(
-            Modifier.matchParentSize().auroraEdgeStroke(
+            Modifier.matchParentSize().livingCoreEdgeStroke(
                 motion = motion,
                 cornerRadius = cornerRadius.dp,
                 dark = dark,
@@ -950,202 +827,6 @@ internal fun GlassPanel(
                 intensity = if (highlighted) 1.25f else 1f
             )
         )
-    }
-}
-
-@Composable
-private fun LiquidGlassPanel(
-    hazeState: HazeState,
-    modifier: Modifier = Modifier,
-    cornerRadius: Int = 26,
-    highlighted: Boolean = false,
-    shadowElevation: androidx.compose.ui.unit.Dp = 9.dp,
-    interactionSource: MutableInteractionSource? = null,
-    content: @Composable BoxScope.() -> Unit
-) {
-    val accent = MaterialTheme.colorScheme.primary
-    val secondary = MaterialTheme.colorScheme.secondary
-    val motion = LocalAuroraMotionState.current
-    val dark = MaterialTheme.colorScheme.background.red < 0.2f
-    val shape = RoundedCornerShape(cornerRadius.dp)
-    val edgeColor = if (dark) {
-        Color.White.copy(alpha = 0.22f)
-    } else {
-        Color(0xFF738097).copy(alpha = 0.28f)
-    }
-    val glassStyle = remember(highlighted, shape, dark) {
-        GlassStyle.regular.then {
-            shape(shape)
-            // Sample the actual composables behind the navigation, including
-            // scrolling content. Keep the glass clear and translucent.
-            tint(
-                if (dark) Color(0xFFB8BEC8).copy(alpha = if (highlighted) 0.075f else 0.05f)
-                else Color(0xFFE9F0FF).copy(alpha = 0.19f)
-            )
-            optics(
-                GlassOptics(
-                    // A restrained 10dp blur keeps shapes/text behind the dock
-                    // recognisable while still giving a genuine frosted-glass look.
-                    refractionStrength = 0f,
-                    refractionHeightFraction = 0f,
-                    refractionDisplacement = 0.dp,
-                    blurRadius = OpticalSizeValue.Fixed(16.dp)
-                )
-            )
-            specularIntensity(0f)
-            ambientResponse(0.38f)
-            edgeSoftness(11.dp)
-        }
-    }
-
-    Box(
-        modifier = modifier
-            .shadow(shadowElevation, shape, clip = false)
-            // Clip the host layer and the effect output. Haze's default
-            // expandLayerBounds=true creates a rectangular render spill around
-            // rounded glass surfaces; it is unnecessary with refraction disabled.
-            .clip(shape)
-            .hazeGlass(
-                input = HazeInput.Sources(hazeState),
-                style = glassStyle,
-                expandLayerBounds = false,
-                interactionSource = interactionSource,
-                interactionTransformTarget = GlassTransformTarget.MaterialOnly,
-                interactionTransformPivot = GlassTransformPivot.Pointer,
-                interactionReducedMotionPolicy = GlassReducedMotionPolicy.System
-            )
-            .clip(shape)
-            .border(1.dp, edgeColor.copy(alpha = 0.72f), shape)
-    ) {
-        content()
-        Box(
-            Modifier.matchParentSize().auroraEdgeStroke(
-                motion = motion,
-                cornerRadius = cornerRadius.dp,
-                dark = dark,
-                primary = accent,
-                secondary = secondary,
-                strokeWidth = 1.15.dp
-            )
-        )
-    }
-}
-
-@Composable
-private fun AidroidTopBar(
-    selectedScreen: Screen,
-    hazeState: HazeState,
-    language: UiLanguage,
-    onLanguageChange: (UiLanguage) -> Unit
-) {
-    val isHome = selectedScreen == Screen.HOME
-    var languageMenuExpanded by remember { mutableStateOf(false) }
-    val languageInteraction = remember { MutableInteractionSource() }
-
-    Box(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 13.dp, vertical = 6.dp)) {
-        LiquidGlassPanel(
-            hazeState = hazeState,
-            modifier = Modifier.fillMaxWidth(),
-            cornerRadius = 30,
-            highlighted = isHome,
-            shadowElevation = 7.dp
-        ) {
-            Row(
-                Modifier.fillMaxWidth().height(62.dp)
-                    .padding(start = 17.dp, end = 10.dp, top = 6.dp, bottom = 6.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                AnimatedContent(
-                    targetState = selectedScreen,
-                    modifier = Modifier.weight(1f).height(50.dp),
-                    transitionSpec = {
-                        (fadeIn(tween(140, delayMillis = 8, easing = FastOutSlowInEasing)) +
-                            slideInVertically(initialOffsetY = { it / 4 }, animationSpec = tween(165, easing = FastOutSlowInEasing)))
-                            .togetherWith(
-                                fadeOut(tween(90, easing = FastOutSlowInEasing)) +
-                                    slideOutVertically(targetOffsetY = { -it / 6 }, animationSpec = tween(115, easing = FastOutSlowInEasing))
-                            ).using(SizeTransform(clip = false))
-                    },
-                    label = "floating-toolbar-heading"
-                ) { screen ->
-                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.CenterStart) {
-                        if (screen == Screen.HOME) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Box(
-                                    Modifier.size(37.dp).clip(RoundedCornerShape(14.dp))
-                                        .background(Brush.linearGradient(listOf(Color(0xFFE8EBF0), Color(0xFF9299A4), Color(0xFF3C424C)))),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Image(painter = painterResource(R.mipmap.ic_launcher_foreground), contentDescription = "Aidroid", modifier = Modifier.size(30.dp))
-                                }
-                                Spacer(Modifier.width(10.dp))
-                                Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
-                                    Text(
-                                        "AIDROID",
-                                        color = MaterialTheme.colorScheme.onBackground,
-                                        fontSize = 20.sp,
-                                        lineHeight = 22.sp,
-                                        fontWeight = FontWeight.Black,
-                                        letterSpacing = 1.45.sp,
-                                        maxLines = 1
-                                    )
-                                    Text(
-                                        "AI SPACE",
-                                        color = MaterialTheme.colorScheme.secondary,
-                                        fontSize = 8.sp,
-                                        lineHeight = 9.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        letterSpacing = 0.72.sp,
-                                        maxLines = 1
-                                    )
-                                }
-                            }
-                        } else {
-                            Text(
-                                screen.localizedLabel(language),
-                                color = MaterialTheme.colorScheme.onBackground,
-                                style = MaterialTheme.typography.titleLarge,
-                                fontWeight = FontWeight.Bold,
-                                letterSpacing = (-0.3).sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
-                }
-
-                Box {
-                    Row(
-                        Modifier.clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.105f))
-                            .border(0.7.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.13f), CircleShape)
-                            .clickable(interactionSource = languageInteraction, indication = null) { languageMenuExpanded = true }
-                            .padding(horizontal = 13.dp, vertical = 9.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Icon(Icons.Filled.Language, contentDescription = language.text("Язык интерфейса", "Interface language"), tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(17.dp))
-                        Text(if (language == UiLanguage.RU) "RU" else "EN", color = MaterialTheme.colorScheme.onSurface, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.4.sp)
-                        Icon(Icons.Filled.ExpandMore, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
-                    }
-                    DropdownMenu(expanded = languageMenuExpanded, onDismissRequest = { languageMenuExpanded = false }) {
-                        DropdownMenuItem(
-                            text = { Text("Русский") },
-                            leadingIcon = { Text("RU", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold) },
-                            trailingIcon = { if (language == UiLanguage.RU) Icon(Icons.Filled.Check, null, tint = MaterialTheme.colorScheme.primary) },
-                            onClick = { languageMenuExpanded = false; onLanguageChange(UiLanguage.RU) }
-                        )
-                        DropdownMenuItem(
-                            text = { Text("English · preview") },
-                            leadingIcon = { Text("EN", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold) },
-                            trailingIcon = { if (language == UiLanguage.EN) Icon(Icons.Filled.Check, null, tint = MaterialTheme.colorScheme.primary) },
-                            onClick = { languageMenuExpanded = false; onLanguageChange(UiLanguage.EN) }
-                        )
-                    }
-                }
-            }
-        }
     }
 }
 
@@ -1362,251 +1043,6 @@ private fun QuickCard(
         }
     }
 }
-@Composable
-private fun AidroidBottomBar(
-    selectedScreen: Screen,
-    hazeState: HazeState,
-    language: UiLanguage,
-    onSelect: (Screen) -> Unit
-) {
-    val screens = Screen.values()
-    val icons = listOf(
-        Icons.Filled.Home,
-        Icons.Filled.Chat,
-        Icons.Filled.SmartToy,
-        Icons.Filled.Storage,
-        Icons.Filled.Person
-    )
-    val selectedIndex = screens.indexOf(selectedScreen).coerceAtLeast(0)
-    val haptic = LocalHapticFeedback.current
-    val currentOnSelect by rememberUpdatedState(onSelect)
-    val currentSelectedIndex by rememberUpdatedState(selectedIndex)
-    var previewSelectedIndex by remember { mutableIntStateOf(selectedIndex) }
-
-    val dockSheenTransition = rememberInfiniteTransition(label = "living-core-dock-sheen")
-    val dockSheenProgress = dockSheenTransition.animateFloat(
-        initialValue = -0.55f,
-        targetValue = 1.55f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(6200, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "living-core-dock-sheen-progress"
-    )
-
-    LaunchedEffect(selectedIndex) {
-        previewSelectedIndex = selectedIndex
-    }
-
-    Box(
-        Modifier.fillMaxWidth()
-            .navigationBarsPadding()
-            .padding(horizontal = 12.dp, vertical = 5.dp)
-    ) {
-        LiquidGlassPanel(
-            hazeState = hazeState,
-            modifier = Modifier.fillMaxWidth(),
-            cornerRadius = 29,
-            shadowElevation = 8.dp
-        ) {
-            BoxWithConstraints(
-                Modifier.fillMaxWidth()
-                    .padding(horizontal = 5.dp, vertical = 4.dp)
-                    .height(66.dp)
-            ) {
-                val tabWidth = maxWidth / screens.size
-                val tabWidthPx = with(LocalDensity.current) { tabWidth.toPx() }
-                val availableWidthPx = with(LocalDensity.current) { maxWidth.toPx() }
-                val dockIndicatorOffset by animateDpAsState(
-                    targetValue = tabWidth * previewSelectedIndex,
-                    animationSpec = spring(dampingRatio = 0.76f, stiffness = 430f),
-                    label = "living-core-dock-indicator-position"
-                )
-
-                Box(
-                    Modifier
-                        .offset(x = dockIndicatorOffset + 1.dp)
-                        .width((tabWidth - 2.dp).coerceAtLeast(1.dp))
-                        .height(57.dp)
-                        .align(Alignment.CenterStart)
-                        .shadow(12.dp, RoundedCornerShape(21.dp), clip = false)
-                        .clip(RoundedCornerShape(21.dp))
-                        .background(
-                            Brush.linearGradient(
-                                listOf(
-                                    Color(0xFF414750).copy(alpha = 0.58f),
-                                    Color(0xFF252A31).copy(alpha = 0.72f),
-                                    Color(0xFF171B21).copy(alpha = 0.82f)
-                                )
-                            )
-                        )
-                        .border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(21.dp))
-                        .drawWithCache {
-                            val sheenWidth = size.width * 0.30f
-                            val sheenRadius = CornerRadius(21.dp.toPx())
-                            onDrawWithContent {
-                                drawContent()
-                                val left = (size.width + sheenWidth) * dockSheenProgress.value - sheenWidth
-                                drawRoundRect(
-                                    brush = Brush.linearGradient(
-                                        colors = listOf(
-                                            Color.Transparent,
-                                            Color.White.copy(alpha = 0.075f),
-                                            Color.Transparent
-                                        ),
-                                        start = Offset(left, 0f),
-                                        end = Offset(left + sheenWidth, size.height)
-                                    ),
-                                    topLeft = Offset(left, 0f),
-                                    size = Size(sheenWidth, size.height),
-                                    cornerRadius = sheenRadius
-                                )
-                            }
-                        }
-                )
-
-                // Dragging starts on the currently selected destination. The pearl
-                // selection pill follows the finger as a lightweight preview; navigation
-                // commits only once, when the drag is released.
-                Box(
-                    Modifier.fillMaxSize()
-                        .pointerInput(tabWidthPx, availableWidthPx) {
-                            awaitEachGesture {
-                                val down = awaitFirstDown(requireUnconsumed = false)
-                                val startIndex = currentSelectedIndex
-                                val startSlotLeft = tabWidthPx * startIndex
-                                val startedOnSelectedTab =
-                                    down.position.x >= startSlotLeft &&
-                                    down.position.x <= startSlotLeft + tabWidthPx
-
-                                if (startedOnSelectedTab) {
-                                    val startCenter = tabWidthPx * (startIndex + 0.5f)
-                                    var selectionCenter = startCenter
-                                    var previousX = down.position.x
-                                    var startedDragging = false
-                                    var previewIndex = startIndex
-
-                                    fun updatePreviewFromPosition() {
-                                        val candidate = (
-                                            selectionCenter / tabWidthPx
-                                        ).toInt().coerceIn(0, screens.lastIndex)
-                                        if (candidate != previewIndex) {
-                                            previewIndex = candidate
-                                            previewSelectedIndex = candidate
-                                            haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
-                                        }
-                                    }
-
-                                    try {
-                                        while (true) {
-                                            val event = awaitPointerEvent()
-                                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                                            if (!change.pressed) break
-
-                                            val totalX = change.position.x - down.position.x
-                                            val totalY = change.position.y - down.position.y
-
-                                            if (!startedDragging &&
-                                                abs(totalX) > viewConfiguration.touchSlop &&
-                                                abs(totalX) > abs(totalY)
-                                            ) {
-                                                startedDragging = true
-                                                selectionCenter = (
-                                                    startCenter + totalX -
-                                                        if (totalX > 0f) viewConfiguration.touchSlop
-                                                        else -viewConfiguration.touchSlop
-                                                ).coerceIn(tabWidthPx / 2f, availableWidthPx - tabWidthPx / 2f)
-                                                haptic.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate)
-                                                updatePreviewFromPosition()
-                                                change.consume()
-                                            } else if (startedDragging) {
-                                                selectionCenter = (
-                                                    selectionCenter + change.position.x - previousX
-                                                ).coerceIn(tabWidthPx / 2f, availableWidthPx - tabWidthPx / 2f)
-                                                updatePreviewFromPosition()
-                                                change.consume()
-                                            }
-                                            previousX = change.position.x
-                                        }
-
-                                        // Commit once when the finger is released.
-                                        if (startedDragging && previewIndex != currentSelectedIndex) {
-                                            currentOnSelect(screens[previewIndex])
-                                        }
-                                    } finally {
-                                        if (!startedDragging) {
-                                            previewSelectedIndex = currentSelectedIndex
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                ) {
-                    Row(
-                        Modifier.fillMaxSize(),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        screens.forEachIndexed { index, screen ->
-                            val selected = previewSelectedIndex == index
-                            val iconTint by animateColorAsState(
-                                targetValue = if (selected) Color(0xFFF0F1F3) else Color(0xFF7E858F),
-                                animationSpec = tween(135, easing = FastOutSlowInEasing),
-                                label = "nav-icon-tint"
-                            )
-                            val labelTint by animateColorAsState(
-                                targetValue = if (selected) Color(0xFFE2E5E9) else Color(0xFF737A84),
-                                animationSpec = tween(145, easing = FastOutSlowInEasing),
-                                label = "nav-label-tint"
-                            )
-                            val iconScale by animateFloatAsState(
-                                targetValue = if (selected) 1.10f else 1f,
-                                animationSpec = spring(dampingRatio = 0.68f, stiffness = 520f),
-                                label = "nav-icon-scale"
-                            )
-
-                            Column(
-                                Modifier.weight(1f)
-                                    .fillMaxHeight()
-                                    .clickable(interactionSource = null, indication = null) {
-                                        if (selectedScreen != screen) {
-                                            previewSelectedIndex = index
-                                            haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
-                                            onSelect(screen)
-                                        }
-                                    }
-                                    .padding(horizontal = 1.dp, vertical = 6.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically)
-                            ) {
-                                Icon(
-                                    icons[index],
-                                    contentDescription = screen.localizedLabel(language),
-                                    tint = iconTint,
-                                    modifier = Modifier.size(22.dp).graphicsLayer {
-                                        scaleX = iconScale
-                                        scaleY = iconScale
-                                    }
-                                )
-                                Text(
-                                    screen.localizedLabel(language),
-                                    color = labelTint,
-                                    fontSize = 9.5.sp,
-                                    letterSpacing = (-0.15).sp,
-                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                                    maxLines = 1,
-                                    softWrap = false,
-                                    overflow = TextOverflow.Ellipsis,
-                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
 @Composable
 private fun ChatWorkspace(
     language: UiLanguage,
