@@ -191,9 +191,9 @@ import dev.chrisbanes.haze.rememberHazeState
 
 private const val MESSAGE_PRESS_SHRINK_DP = 3f
 
-private val Violet = Color(0xFF9270F5)
-private val VioletBright = Color(0xFFB69AFF)
-private val Cyan = Color(0xFF77DCEB)
+private val Violet = Color(0xFF9298A2)
+private val VioletBright = Color(0xFFC9CDD4)
+private val Cyan = Color(0xFFADB4BE)
 
 private val LocalAuroraMotionState = staticCompositionLocalOf<State<Float>> {
     mutableFloatStateOf(0f)
@@ -268,7 +268,7 @@ private enum class UiLanguage {
 }
 
 enum class Screen(val label: String) {
-    HOME("Главная"), CHAT("Чаты"), AGENT("Агент"), MODELS("Модели"), SETTINGS("Настройки")
+    HOME("Главная"), CHAT("Чаты"), AGENT("Агент"), MODELS("Модели"), SETTINGS("Профиль")
 }
 
 private fun Screen.localizedLabel(language: UiLanguage): String = when (this) {
@@ -276,7 +276,7 @@ private fun Screen.localizedLabel(language: UiLanguage): String = when (this) {
     Screen.CHAT -> language.text("Чаты", "Chats")
     Screen.AGENT -> language.text("Агент", "Agent")
     Screen.MODELS -> language.text("Модели", "Models")
-    Screen.SETTINGS -> language.text("Настройки", "Settings")
+    Screen.SETTINGS -> language.text("Профиль", "Profile")
 }
 
 private val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -457,41 +457,13 @@ private fun AidroidApp(
         }.collect { value = it }
     }
 
-    val scheme = if (darkTheme) {
-        darkColorScheme(
-            primary = Color(0xFFD4C0FF),
-            onPrimary = Color(0xFF21183C),
-            secondary = Color(0xFF79F0E6),
-            background = Color(0xFF06050D),
-            surface = Color(0xFF13111F),
-            surfaceVariant = Color(0xFF211D32),
-            onBackground = Color(0xFFF7F8FF),
-            onSurface = Color(0xFFF7F8FF),
-            onSurfaceVariant = Color(0xFFB9C1D3),
-            primaryContainer = Color(0xFF393653),
-            onPrimaryContainer = Color(0xFFF0EBFF)
-        )
-    } else {
-        lightColorScheme(
-            primary = Color(0xFF6554C8),
-            onPrimary = Color.White,
-            secondary = Color(0xFF397E91),
-            background = Color(0xFF9DAAC0),
-            surface = Color(0xFFE7ECF6),
-            surfaceVariant = Color(0xFFD1DAEA),
-            onBackground = Color(0xFF1D2434),
-            onSurface = Color(0xFF202638),
-            onSurfaceVariant = Color(0xFF4C566B),
-            outline = Color(0xFF65718A),
-            outlineVariant = Color(0xFFC6D0E2),
-            primaryContainer = Color(0xFFE8E5FC),
-            onPrimaryContainer = Color(0xFF2B245A),
-            errorContainer = Color(0xFFFFE8EC),
-            onErrorContainer = Color(0xFF5A1728)
-        )
-    }
+    val scheme = app.aidroid.remaster.ui.aidroidDarkColorScheme()
 
-    MaterialTheme(colorScheme = scheme) {
+    MaterialTheme(
+        colorScheme = scheme,
+        typography = app.aidroid.remaster.ui.AidroidTypography,
+        shapes = app.aidroid.remaster.ui.AidroidShapes
+    ) {
         SideEffect {
             val window = context.findActivity()?.window
             if (window != null) {
@@ -549,34 +521,32 @@ private fun AidroidApp(
                         targetState = selectedScreen,
                         modifier = Modifier.fillMaxSize(),
                         transitionSpec = {
-                            val movingForward = targetState.ordinal >= initialState.ordinal
-                            val enterOffset: (Int) -> Int = { width ->
-                                if (movingForward) width / 34 else -width / 34
+                            val enter = when (targetState) {
+                                Screen.HOME -> fadeIn(tween(280, easing = FastOutSlowInEasing)) +
+                                    scaleIn(initialScale = 0.955f, animationSpec = spring(dampingRatio = 0.82f, stiffness = 330f)) +
+                                    slideInVertically(initialOffsetY = { it / 34 }, animationSpec = tween(300, easing = FastOutSlowInEasing))
+                                Screen.CHAT -> fadeIn(tween(250)) +
+                                    slideInHorizontally(initialOffsetX = { it / 13 }, animationSpec = spring(dampingRatio = 0.84f, stiffness = 360f))
+                                Screen.AGENT -> fadeIn(tween(300)) +
+                                    slideInVertically(initialOffsetY = { it / 9 }, animationSpec = spring(dampingRatio = 0.72f, stiffness = 300f)) +
+                                    scaleIn(initialScale = 0.975f, animationSpec = tween(330, easing = FastOutSlowInEasing))
+                                Screen.MODELS -> fadeIn(tween(260)) +
+                                    slideInHorizontally(initialOffsetX = { -it / 22 }, animationSpec = tween(330, easing = FastOutSlowInEasing)) +
+                                    scaleIn(initialScale = 0.982f, animationSpec = tween(330, easing = FastOutSlowInEasing))
+                                Screen.SETTINGS -> fadeIn(tween(280)) +
+                                    slideInVertically(initialOffsetY = { it / 15 }, animationSpec = spring(dampingRatio = 0.86f, stiffness = 390f))
                             }
-                            val exitOffset: (Int) -> Int = { width ->
-                                if (movingForward) -width / 46 else width / 46
+                            val exit = when (initialState) {
+                                Screen.HOME -> fadeOut(tween(170)) + scaleOut(targetScale = 0.975f, animationSpec = tween(190))
+                                Screen.CHAT -> fadeOut(tween(160)) +
+                                    slideOutHorizontally(targetOffsetX = { -it / 28 }, animationSpec = tween(190, easing = FastOutSlowInEasing))
+                                Screen.AGENT -> fadeOut(tween(180)) +
+                                    slideOutVertically(targetOffsetY = { -it / 24 }, animationSpec = tween(210, easing = FastOutSlowInEasing))
+                                Screen.MODELS -> fadeOut(tween(160)) +
+                                    slideOutHorizontally(targetOffsetX = { it / 34 }, animationSpec = tween(190, easing = FastOutSlowInEasing))
+                                Screen.SETTINGS -> fadeOut(tween(170)) + scaleOut(targetScale = 0.985f, animationSpec = tween(190))
                             }
-                            (
-                                fadeIn(tween(190, easing = FastOutSlowInEasing)) +
-                                    slideInHorizontally(
-                                        initialOffsetX = enterOffset,
-                                        animationSpec = tween(225, easing = FastOutSlowInEasing)
-                                    ) +
-                                    scaleIn(
-                                        initialScale = 0.986f,
-                                        animationSpec = tween(225, easing = FastOutSlowInEasing)
-                                    )
-                            ).togetherWith(
-                                fadeOut(tween(145, easing = FastOutSlowInEasing)) +
-                                    slideOutHorizontally(
-                                        targetOffsetX = exitOffset,
-                                        animationSpec = tween(185, easing = FastOutSlowInEasing)
-                                    ) +
-                                    scaleOut(
-                                        targetScale = 0.994f,
-                                        animationSpec = tween(185, easing = FastOutSlowInEasing)
-                                    )
-                            ).using(SizeTransform(clip = true))
+                            enter.togetherWith(exit).using(SizeTransform(clip = true))
                         },
                         label = "main-screen-transition"
                     ) { screen ->
@@ -849,64 +819,52 @@ private fun AgentActionApprovalDialog(
 @Composable
 private fun AuroraBackdrop(dark: Boolean, hazeState: HazeState) {
     val motion = LocalAuroraMotionState.current
-    val base = if (dark) Color(0xFF06050D) else Color(0xFF9DAAC0)
-    val violet = if (dark) Color(0xFF7549DA) else Color(0xFFB4A0F0)
-    val aqua = if (dark) Color(0xFF167D91) else Color(0xFF89D9E0)
-    val rose = if (dark) Color(0xFF74416F) else Color(0xFFE2CBEA)
+    val base = Color(0xFF070809)
 
     Canvas(Modifier.fillMaxSize().hazeSource(hazeState).background(base)) {
         val w = size.width
         val h = size.height
         val phase = motion.value
-        val waveA = sin(phase * 2.0 * PI).toFloat()
-        val waveB = cos(phase * 2.0 * PI).toFloat()
+        val driftX = sin(phase * 2.0 * PI).toFloat()
+        val driftY = cos(phase * 2.0 * PI).toFloat()
         val min = size.minDimension
 
         drawRect(
             brush = Brush.linearGradient(
-                colors = if (dark) {
-                    listOf(Color(0xFF080610), Color(0xFF101629), Color(0xFF080710))
-                } else {
-                    listOf(Color(0xFFB6C0D1), Color(0xFF8998B2), Color(0xFFB5BED0))
-                },
+                colors = listOf(Color(0xFF080A0D), Color(0xFF101318), Color(0xFF070809)),
                 start = Offset.Zero,
                 end = Offset(w, h)
             )
         )
-        // Large atmospheric fields drift slowly behind the interface.
         drawCircle(
-            brush = Brush.radialGradient(
-                listOf(violet.copy(alpha = if (dark) 0.44f else 0.27f), violet.copy(alpha = 0.055f), Color.Transparent)
-            ),
-            radius = min * 0.92f,
-            center = Offset(w * (0.14f + waveA * 0.10f), h * (0.17f + waveB * 0.07f))
-        )
-        drawCircle(
-            brush = Brush.radialGradient(
-                listOf(aqua.copy(alpha = if (dark) 0.34f else 0.24f), aqua.copy(alpha = 0.045f), Color.Transparent)
-            ),
-            radius = min * 0.86f,
-            center = Offset(w * (0.88f - waveA * 0.085f), h * (0.62f + waveB * 0.10f))
-        )
-        drawCircle(
-            brush = Brush.radialGradient(
-                listOf(rose.copy(alpha = if (dark) 0.27f else 0.20f), rose.copy(alpha = 0.035f), Color.Transparent)
-            ),
-            radius = min * 0.76f,
-            center = Offset(w * (0.48f + waveB * 0.09f), h * (0.98f - waveA * 0.06f))
-        )
-        drawOval(
             brush = Brush.radialGradient(
                 listOf(
-                    Color.White.copy(alpha = if (dark) 0.10f else 0.27f),
-                    violet.copy(alpha = if (dark) 0.075f else 0.10f),
+                    Color(0xFFB8BEC8).copy(alpha = 0.105f),
+                    Color(0xFF777E89).copy(alpha = 0.035f),
                     Color.Transparent
                 )
             ),
-            topLeft = Offset(w * (0.04f + waveB * 0.045f), h * (0.35f + waveA * 0.035f)),
-            size = Size(w * 0.96f, h * 0.36f)
+            radius = min * 0.92f,
+            center = Offset(w * (0.12f + driftX * 0.035f), h * (0.18f + driftY * 0.035f))
         )
-        // No fixed pin-lights: keep the global Aurora field clean and continuous.
+        drawCircle(
+            brush = Brush.radialGradient(
+                listOf(
+                    Color(0xFF8F96A1).copy(alpha = 0.075f),
+                    Color(0xFF6A707A).copy(alpha = 0.025f),
+                    Color.Transparent
+                )
+            ),
+            radius = min * 0.82f,
+            center = Offset(w * (0.90f - driftX * 0.03f), h * (0.68f + driftY * 0.035f))
+        )
+        drawOval(
+            brush = Brush.radialGradient(
+                listOf(Color.White.copy(alpha = 0.035f), Color.Transparent)
+            ),
+            topLeft = Offset(w * 0.06f, h * (0.39f + driftY * 0.015f)),
+            size = Size(w * 0.88f, h * 0.34f)
+        )
     }
 }
 
@@ -934,9 +892,9 @@ internal fun GlassPanel(
 
     val panelColors = if (dark) {
         listOf(
-            if (highlighted) Color(0xFF33234F).copy(alpha = 0.56f) else Color(0xFF202039).copy(alpha = 0.50f),
-            Color(0xFF15253A).copy(alpha = 0.43f),
-            Color(0xFF0D1423).copy(alpha = 0.52f)
+            if (highlighted) Color(0xFF252A31).copy(alpha = 0.88f) else Color(0xFF1A1E24).copy(alpha = 0.84f),
+            Color(0xFF14181E).copy(alpha = 0.92f),
+            Color(0xFF0B0E12).copy(alpha = 0.96f)
         )
     } else {
         listOf(
@@ -945,12 +903,12 @@ internal fun GlassPanel(
             Color(0xFFC5D1E4).copy(alpha = 0.56f)
         )
     }
-    val edge = if (dark) Color.White.copy(alpha = 0.18f) else Color.White.copy(alpha = 0.54f)
+    val edge = if (dark) Color.White.copy(alpha = if (highlighted) 0.19f else 0.12f) else Color.White.copy(alpha = 0.54f)
     val glassStyle = remember(highlighted, shape, dark) {
         GlassStyle.regular.then {
             shape(shape)
             tint(
-                if (dark) Color(0xFF9A83D1).copy(alpha = if (highlighted) 0.105f else 0.075f)
+                if (dark) Color(0xFFB8BEC8).copy(alpha = if (highlighted) 0.075f else 0.045f)
                 else Color(0xFFE9F0FF).copy(alpha = if (highlighted) 0.18f else 0.14f)
             )
             optics(
@@ -958,7 +916,7 @@ internal fun GlassPanel(
                     refractionStrength = 0f,
                     refractionHeightFraction = 0f,
                     refractionDisplacement = 0.dp,
-                    blurRadius = OpticalSizeValue.Fixed(if (highlighted) 24.dp else 20.dp)
+                    blurRadius = OpticalSizeValue.Fixed(if (highlighted) 18.dp else 15.dp)
                 )
             )
             specularIntensity(0f)
@@ -1018,7 +976,7 @@ private fun LiquidGlassPanel(
             // Sample the actual composables behind the navigation, including
             // scrolling content. Keep the glass clear and translucent.
             tint(
-                if (dark) Color(0xFF9A83D1).copy(alpha = if (highlighted) 0.11f else 0.075f)
+                if (dark) Color(0xFFB8BEC8).copy(alpha = if (highlighted) 0.075f else 0.05f)
                 else Color(0xFFE9F0FF).copy(alpha = 0.19f)
             )
             optics(
@@ -1113,7 +1071,7 @@ private fun AidroidTopBar(
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Box(
                                     Modifier.size(37.dp).clip(RoundedCornerShape(14.dp))
-                                        .background(Brush.linearGradient(listOf(Color(0xFFDCCBFF), Violet, Color(0xFF6550B8)))),
+                                        .background(Brush.linearGradient(listOf(Color(0xFFE8EBF0), Color(0xFF9299A4), Color(0xFF3C424C)))),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Image(painter = painterResource(R.mipmap.ic_launcher_foreground), contentDescription = "Aidroid", modifier = Modifier.size(30.dp))
@@ -1199,9 +1157,9 @@ private fun HomeScreen(
     val motion = LocalAuroraMotionState.current
     val activeProvider = remember(providerManager) { providerManager.activeProvider() }
     val providerCount = remember(providerManager) { providerManager.providers().size }
-    val heroText = if (dark) Color(0xFFF9F6FF) else Color(0xFF241A38)
-    val heroMuted = if (dark) Color(0xFFD8D0E8) else Color(0xFF625873)
-    val heroAccent = if (dark) Color(0xFF91E5E8) else Color(0xFF7652C7)
+    val heroText = Color(0xFFF2F3F5)
+    val heroMuted = Color(0xFFA7ADB6)
+    val heroAccent = Color(0xFFC6CBD3)
 
     LazyColumn(
         Modifier.fillMaxSize(),
@@ -1243,8 +1201,7 @@ private fun HomeScreen(
                             .background(
                                 Brush.radialGradient(
                                     listOf(
-                                        if (dark) Color(0xFF9B6BFF).copy(alpha = 0.42f)
-                                        else Color(0xFF8975D8).copy(alpha = 0.34f),
+                                        Color(0xFFB8BEC8).copy(alpha = 0.16f),
                                         Color.Transparent
                                     ),
                                     radius = 330f
@@ -1324,7 +1281,7 @@ private fun HomeScreen(
                                     }
                                     .background(
                                         Brush.linearGradient(
-                                            if (dark) listOf(Color(0xFF59399D), Color(0xFF29204F), Color(0xFF102F42))
+                                            if (dark) listOf(Color(0xFF9FA5AF), Color(0xFF444A54), Color(0xFF181C23))
                                             else listOf(Color(0xFFF0E4FF), Color(0xFFD2DDF2), Color(0xFFB7E8E8))
                                         ),
                                         RoundedCornerShape(31.dp)
@@ -1341,7 +1298,7 @@ private fun HomeScreen(
                                         .background(
                                             Brush.radialGradient(
                                                 listOf(
-                                                    if (dark) Color(0xFFC09BFF).copy(alpha = 0.64f) else Color(0xFF9B82F0).copy(alpha = 0.42f),
+                                                    if (dark) Color(0xFFD4D8DE).copy(alpha = 0.64f) else Color(0xFFACB2BC).copy(alpha = 0.42f),
                                                     Color.Transparent
                                                 )
                                             )
@@ -1351,7 +1308,7 @@ private fun HomeScreen(
                                     Icon(
                                         Icons.Filled.AutoAwesome,
                                         contentDescription = null,
-                                        tint = if (dark) Color(0xFFF1E8FF) else Color(0xFF6041C7),
+                                        tint = if (dark) Color(0xFFF0F1F3) else Color(0xFF8C929C),
                                         modifier = Modifier.size(58.dp)
                                     )
                                 }
@@ -1398,39 +1355,67 @@ private fun GlowButton(text: String, onClick: () -> Unit) {
     val pressed by interaction.collectIsPressedAsState()
     val hovered by interaction.collectIsHoveredAsState()
     val glow by animateDpAsState(
-        targetValue = when { pressed -> 27.dp; hovered -> 23.dp; else -> 9.dp },
-        animationSpec = spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMediumLow),
-        label = "glass-button-glow"
+        targetValue = when { pressed -> 22.dp; hovered -> 18.dp; else -> 7.dp },
+        animationSpec = spring(dampingRatio = 0.78f, stiffness = 430f),
+        label = "living-core-button-glow"
     )
     val scale by animateFloatAsState(
-        targetValue = if (pressed) 0.965f else if (hovered) 1.025f else 1f,
-        animationSpec = spring(dampingRatio = 0.62f, stiffness = Spring.StiffnessMedium),
-        label = "glass-button-scale"
+        targetValue = if (pressed) 0.972f else if (hovered) 1.012f else 1f,
+        animationSpec = spring(dampingRatio = 0.68f, stiffness = 520f),
+        label = "living-core-button-scale"
+    )
+    val shimmer = rememberInfiniteTransition(label = "living-core-button-sheen")
+    val shimmerProgress = shimmer.animateFloat(
+        initialValue = -0.8f,
+        targetValue = 1.8f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(4600, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "living-core-button-sheen-progress"
     )
     val shape = RoundedCornerShape(19.dp)
-    val dark = MaterialTheme.colorScheme.background.red < 0.2f
-    val buttonBrush = if (dark) {
-        Brush.linearGradient(listOf(Color(0xFFD1BBFF).copy(alpha = 0.94f), Violet.copy(alpha = 0.90f), Color(0xFF6650B8).copy(alpha = 0.92f)))
-    } else {
-        Brush.linearGradient(listOf(Color(0xFFBFA8F4).copy(alpha = 0.88f), Color(0xFF9679DF).copy(alpha = 0.84f), Color(0xFF7656C6).copy(alpha = 0.90f)))
-    }
+    val buttonBrush = Brush.linearGradient(
+        listOf(Color(0xFF4A505A), Color(0xFF292E36), Color(0xFF171A20))
+    )
     Box(
-        Modifier.graphicsLayer {
-            scaleX = scale
-            scaleY = scale
-            this.shape = shape
-            clip = true
-            shadowElevation = glow.toPx()
-            ambientShadowColor = Color(0xFF8060C8)
-            spotShadowColor = Color(0xFF8060C8)
-        }
+        Modifier
+            .defaultMinSize(minHeight = 48.dp)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+                this.shape = shape
+                clip = true
+                shadowElevation = glow.toPx()
+                ambientShadowColor = Color(0xFFAEB4BE).copy(alpha = 0.24f)
+                spotShadowColor = Color(0xFFCED2D9).copy(alpha = 0.14f)
+            }
             .background(buttonBrush, shape)
-            .border(1.dp, Color.White.copy(alpha = if (pressed || hovered) 0.82f else 0.45f), shape)
+            .drawWithCache {
+                val sheenWidth = size.width * 0.32f
+                val radius = CornerRadius(19.dp.toPx())
+                onDrawWithContent {
+                    drawContent()
+                    val x = (size.width + sheenWidth) * shimmerProgress.value - sheenWidth
+                    drawRoundRect(
+                        brush = Brush.linearGradient(
+                            colors = listOf(Color.Transparent, Color.White.copy(alpha = 0.13f), Color.Transparent),
+                            start = Offset(x, 0f),
+                            end = Offset(x + sheenWidth, size.height)
+                        ),
+                        topLeft = Offset(x, 0f),
+                        size = Size(sheenWidth, size.height),
+                        cornerRadius = radius
+                    )
+                }
+            }
+            .border(1.dp, Color.White.copy(alpha = if (pressed || hovered) 0.48f else 0.22f), shape)
             .hoverable(interaction)
             .clickable(interactionSource = interaction, indication = null, onClick = onClick)
-            .padding(horizontal = 22.dp, vertical = 14.dp)
+            .padding(horizontal = 22.dp, vertical = 13.dp),
+        contentAlignment = Alignment.Center
     ) {
-        Text(text, color = Color.White, fontWeight = FontWeight.Bold)
+        Text(text, color = Color(0xFFF1F2F4), fontWeight = FontWeight.SemiBold)
     }
 }
 @Composable
@@ -1483,7 +1468,7 @@ private fun AidroidBottomBar(
         Icons.Filled.Chat,
         Icons.Filled.SmartToy,
         Icons.Filled.Storage,
-        Icons.Filled.Settings
+        Icons.Filled.Person
     )
     val selectedIndex = screens.indexOf(selectedScreen).coerceAtLeast(0)
     val haptic = LocalHapticFeedback.current
@@ -1514,6 +1499,31 @@ private fun AidroidBottomBar(
                 val tabWidth = maxWidth / screens.size
                 val tabWidthPx = with(LocalDensity.current) { tabWidth.toPx() }
                 val availableWidthPx = with(LocalDensity.current) { maxWidth.toPx() }
+                val dockIndicatorOffset by animateDpAsState(
+                    targetValue = tabWidth * previewSelectedIndex,
+                    animationSpec = spring(dampingRatio = 0.76f, stiffness = 430f),
+                    label = "living-core-dock-indicator-position"
+                )
+
+                Box(
+                    Modifier
+                        .offset(x = dockIndicatorOffset + 1.dp)
+                        .width((tabWidth - 2.dp).coerceAtLeast(1.dp))
+                        .height(57.dp)
+                        .align(Alignment.CenterStart)
+                        .shadow(12.dp, RoundedCornerShape(21.dp), clip = false)
+                        .clip(RoundedCornerShape(21.dp))
+                        .background(
+                            Brush.linearGradient(
+                                listOf(
+                                    Color(0xFF414750).copy(alpha = 0.58f),
+                                    Color(0xFF252A31).copy(alpha = 0.72f),
+                                    Color(0xFF171B21).copy(alpha = 0.82f)
+                                )
+                            )
+                        )
+                        .border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(21.dp))
+                )
 
                 // Dragging starts on the currently selected destination. The gesture
                 // moves the active selection across the dock without drawing a thumb,
@@ -1599,14 +1609,12 @@ private fun AidroidBottomBar(
                         screens.forEachIndexed { index, screen ->
                             val selected = previewSelectedIndex == index
                             val iconTint by animateColorAsState(
-                                targetValue = if (selected) MaterialTheme.colorScheme.primary
-                                else MaterialTheme.colorScheme.onSurfaceVariant,
+                                targetValue = Color(0xFFE7E9ED),
                                 animationSpec = tween(135, easing = FastOutSlowInEasing),
                                 label = "nav-icon-tint"
                             )
                             val labelTint by animateColorAsState(
-                                targetValue = if (selected) MaterialTheme.colorScheme.primary
-                                else MaterialTheme.colorScheme.onSurfaceVariant,
+                                targetValue = Color(0xFFD8DCE2),
                                 animationSpec = tween(145, easing = FastOutSlowInEasing),
                                 label = "nav-label-tint"
                             )
@@ -1892,9 +1900,9 @@ private fun ChatListScreen(
                     .background(
                         Brush.linearGradient(
                             listOf(
-                                Color(0xFFD0BCFF).copy(alpha = 0.90f),
-                                Color(0xFF9272E6).copy(alpha = 0.86f),
-                                Color(0xFF7251C5).copy(alpha = 0.90f)
+                                Color(0xFFD9DDE3).copy(alpha = 0.90f),
+                                Color(0xFF969DA8).copy(alpha = 0.86f),
+                                Color(0xFF555C67).copy(alpha = 0.90f)
                             )
                         ),
                         addShape
@@ -3875,11 +3883,11 @@ private fun GlowSendButton(enabled: Boolean, loading: Boolean = false, onClick: 
             .background(
                 if (enabled) Brush.linearGradient(
                     listOf(
-                        Color(0xFFDCCBFF).copy(alpha = 0.90f),
+                        Color(0xFFE4E7EC).copy(alpha = 0.90f),
                         Violet.copy(alpha = 0.88f),
-                        Color(0xFF7654C8).copy(alpha = 0.90f)
+                        Color(0xFF969DA7).copy(alpha = 0.90f)
                     )
-                ) else Brush.linearGradient(listOf(Color(0xFFAAA3B8), Color(0xFF827B91))),
+                ) else Brush.linearGradient(listOf(Color(0xFFBBC0C8), Color(0xFF8C919A))),
                 CircleShape
             )
             .border(1.dp, Color.White.copy(alpha = if (enabled) 0.78f else 0.30f), CircleShape)
@@ -3926,7 +3934,7 @@ private fun SettingsScreen(
     onOpenAccount: () -> Unit
 ) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp), verticalArrangement = Arrangement.spacedBy(15.dp)) {
-        Text("Настройки", color = MaterialTheme.colorScheme.onBackground, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+        Text("Профиль", color = MaterialTheme.colorScheme.onBackground, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
         GlassPanel(
             modifier = Modifier.fillMaxWidth().pressScaleClickable(onClick = onOpenAccount, clipShape = RoundedCornerShape(24.dp)),
             cornerRadius = 24
@@ -4419,7 +4427,7 @@ private fun AccountPrimaryButton(
             clip = true
         }
             .clip(RoundedCornerShape(18.dp))
-            .background(Brush.linearGradient(listOf(Color(0xFFD4C2FF), Violet, Color(0xFF7654C8))))
+            .background(Brush.linearGradient(listOf(Color(0xFFC8CDD5), Violet, Color(0xFF969DA7))))
             .border(1.dp, Color.White.copy(alpha = 0.46f), RoundedCornerShape(18.dp))
             .clickable(enabled = enabled, interactionSource = interaction, indication = null, onClick = onClick)
             .padding(horizontal = 17.dp, vertical = 15.dp),
