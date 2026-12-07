@@ -1278,7 +1278,8 @@ private fun HomeScreen(
                                         rotationZ = sin(phase * 2f * PI).toFloat() * 1.2f
                                         translationY = cos(phase * 2f * PI).toFloat() * 2.5.dp.toPx()
                                     }
-                            )                        }
+                            )
+                        }
                     }
                 }
             }
