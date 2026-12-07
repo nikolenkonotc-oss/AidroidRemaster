@@ -161,6 +161,8 @@ import app.aidroid.remaster.data.local.MessageEntity
 import app.aidroid.remaster.ui.fixedDimensionScale
 import app.aidroid.remaster.ui.MarkdownMessageBlock
 import app.aidroid.remaster.ui.LivingCoreOrb
+import app.aidroid.remaster.ui.LivingCorePrimaryButton
+import app.aidroid.remaster.ui.LivingCoreSecondaryButton
 import app.aidroid.remaster.ui.parseMarkdownMessage
 import app.aidroid.remaster.ui.withSoftBreakOpportunities
 import kotlinx.coroutines.CancellationException
@@ -1317,72 +1319,11 @@ private fun HomeScreen(
 }
 @Composable
 private fun GlowButton(text: String, onClick: () -> Unit) {
-    val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    val hovered by interaction.collectIsHoveredAsState()
-    val glow by animateDpAsState(
-        targetValue = when { pressed -> 22.dp; hovered -> 18.dp; else -> 7.dp },
-        animationSpec = spring(dampingRatio = 0.78f, stiffness = 430f),
-        label = "living-core-button-glow"
+    LivingCorePrimaryButton(
+        text = text,
+        modifier = Modifier,
+        onClick = onClick
     )
-    val scale by animateFloatAsState(
-        targetValue = if (pressed) 0.972f else if (hovered) 1.012f else 1f,
-        animationSpec = spring(dampingRatio = 0.68f, stiffness = 520f),
-        label = "living-core-button-scale"
-    )
-    val shimmer = rememberInfiniteTransition(label = "living-core-button-sheen")
-    val shimmerProgress = shimmer.animateFloat(
-        initialValue = -0.8f,
-        targetValue = 1.8f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(4600, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "living-core-button-sheen-progress"
-    )
-    val shape = RoundedCornerShape(19.dp)
-    val buttonBrush = Brush.linearGradient(
-        listOf(Color(0xFF4A505A), Color(0xFF292E36), Color(0xFF171A20))
-    )
-    Box(
-        Modifier
-            .defaultMinSize(minHeight = 48.dp)
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-                this.shape = shape
-                clip = true
-                shadowElevation = glow.toPx()
-                ambientShadowColor = Color(0xFFAEB4BE).copy(alpha = 0.24f)
-                spotShadowColor = Color(0xFFCED2D9).copy(alpha = 0.14f)
-            }
-            .background(buttonBrush, shape)
-            .drawWithCache {
-                val sheenWidth = size.width * 0.32f
-                val radius = CornerRadius(19.dp.toPx())
-                onDrawWithContent {
-                    drawContent()
-                    val x = (size.width + sheenWidth) * shimmerProgress.value - sheenWidth
-                    drawRoundRect(
-                        brush = Brush.linearGradient(
-                            colors = listOf(Color.Transparent, Color.White.copy(alpha = 0.13f), Color.Transparent),
-                            start = Offset(x, 0f),
-                            end = Offset(x + sheenWidth, size.height)
-                        ),
-                        topLeft = Offset(x, 0f),
-                        size = Size(sheenWidth, size.height),
-                        cornerRadius = radius
-                    )
-                }
-            }
-            .border(1.dp, Color.White.copy(alpha = if (pressed || hovered) 0.48f else 0.22f), shape)
-            .hoverable(interaction)
-            .clickable(interactionSource = interaction, indication = null, onClick = onClick)
-            .padding(horizontal = 22.dp, vertical = 13.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(text, color = Color(0xFFF1F2F4), fontWeight = FontWeight.SemiBold)
-    }
 }
 @Composable
 private fun QuickCard(
@@ -4411,33 +4352,14 @@ private fun AccountPrimaryButton(
     loading: Boolean = false,
     onClick: () -> Unit
 ) {
-    val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        targetValue = if (pressed) 0.965f else 1f,
-        animationSpec = tween(170, easing = FastOutSlowInEasing),
-        label = "account-primary-scale"
+    LivingCorePrimaryButton(
+        text = text,
+        modifier = Modifier.fillMaxWidth(),
+        icon = icon,
+        enabled = enabled,
+        loading = loading,
+        onClick = onClick
     )
-    Box(
-        Modifier.fillMaxWidth().graphicsLayer {
-            scaleX = scale
-            scaleY = scale
-            shape = RoundedCornerShape(18.dp)
-            clip = true
-        }
-            .clip(RoundedCornerShape(18.dp))
-            .background(Brush.linearGradient(listOf(Color(0xFFC8CDD5), Violet, Color(0xFF969DA7))))
-            .border(1.dp, Color.White.copy(alpha = 0.46f), RoundedCornerShape(18.dp))
-            .clickable(enabled = enabled, interactionSource = interaction, indication = null, onClick = onClick)
-            .padding(horizontal = 17.dp, vertical = 15.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (loading) CircularProgressIndicator(modifier = Modifier.size(19.dp), color = Color.White, strokeWidth = 2.dp)
-            else Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
-            Text(text, color = Color.White, fontWeight = FontWeight.Bold)
-        }
-    }
 }
 
 @Composable
@@ -4447,32 +4369,13 @@ private fun AccountSecondaryButton(
     enabled: Boolean = true,
     onClick: () -> Unit
 ) {
-    val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        targetValue = if (pressed) 0.975f else 1f,
-        animationSpec = tween(160),
-        label = "account-secondary-scale"
+    LivingCoreSecondaryButton(
+        text = text,
+        modifier = Modifier.fillMaxWidth(),
+        icon = icon,
+        enabled = enabled,
+        onClick = onClick
     )
-    Box(
-        Modifier.fillMaxWidth().graphicsLayer {
-            scaleX = scale
-            scaleY = scale
-            shape = RoundedCornerShape(18.dp)
-            clip = true
-        }
-            .clip(RoundedCornerShape(18.dp))
-            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.28f))
-            .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.22f), RoundedCornerShape(18.dp))
-            .clickable(enabled = enabled, interactionSource = interaction, indication = null, onClick = onClick)
-            .padding(horizontal = 17.dp, vertical = 14.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
-            Text(text, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold)
-        }
-    }
 }
 
 private fun Context.findActivity(): Activity? {
