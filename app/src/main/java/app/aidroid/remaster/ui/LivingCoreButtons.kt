@@ -1,6 +1,11 @@
 package app.aidroid.remaster.ui
 
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -64,6 +69,16 @@ fun LivingCorePrimaryButton(
         animationSpec = spring(dampingRatio = 0.78f, stiffness = 430f),
         label = "living-core-primary-elevation"
     )
+    val sheen = rememberInfiniteTransition(label = "living-core-primary-sheen")
+    val sheenProgress by sheen.animateFloat(
+        initialValue = -0.45f,
+        targetValue = 1.45f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(5600, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "living-core-primary-sheen-progress"
+    )
     val shape = CoreButtonShape
 
     Box(
@@ -95,6 +110,30 @@ fun LivingCorePrimaryButton(
                 Color.White.copy(alpha = if (!enabled) 0.10f else if (pressed) 0.42f else 0.22f),
                 shape
             )
+            .drawWithCache {
+                val sheenWidth = size.width * 0.27f
+                val radius = CornerRadius(19.dp.toPx())
+                onDrawWithContent {
+                    drawContent()
+                    if (enabled && !pressed) {
+                        val left = (size.width + sheenWidth) * sheenProgress - sheenWidth
+                        drawRoundRect(
+                            brush = Brush.linearGradient(
+                                colors = listOf(
+                                    Color.Transparent,
+                                    Color.White.copy(alpha = 0.075f),
+                                    Color.Transparent
+                                ),
+                                start = Offset(left, 0f),
+                                end = Offset(left + sheenWidth, size.height)
+                            ),
+                            topLeft = Offset(left, 0f),
+                            size = Size(sheenWidth, size.height),
+                            cornerRadius = radius
+                        )
+                    }
+                }
+            }
             .clickable(
                 enabled = enabled && !loading,
                 interactionSource = interaction,
