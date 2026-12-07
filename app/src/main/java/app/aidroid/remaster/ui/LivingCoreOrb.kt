@@ -8,7 +8,6 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -32,7 +31,7 @@ fun LivingCoreOrb(
     modifier: Modifier = Modifier
 ) {
     val transition = rememberInfiniteTransition(label = "living-core-orb")
-    val orbit by transition.animateFloat(
+    val orbit = transition.animateFloat(
         initialValue = -8f,
         targetValue = 8f,
         animationSpec = infiniteRepeatable(
@@ -41,7 +40,7 @@ fun LivingCoreOrb(
         ),
         label = "living-core-orbit"
     )
-    val breath by transition.animateFloat(
+    val breath = transition.animateFloat(
         initialValue = 0.94f,
         targetValue = 1.04f,
         animationSpec = infiniteRepeatable(
@@ -50,7 +49,7 @@ fun LivingCoreOrb(
         ),
         label = "living-core-breath"
     )
-    val highlight by transition.animateFloat(
+    val highlight = transition.animateFloat(
         initialValue = -0.18f,
         targetValue = 0.18f,
         animationSpec = infiniteRepeatable(
@@ -62,7 +61,7 @@ fun LivingCoreOrb(
 
     Canvas(modifier = modifier) {
         val center = Offset(size.width * 0.5f, size.height * 0.5f)
-        val radius = size.minDimension * 0.365f * breath
+        val radius = size.minDimension * 0.365f * breath.value
         val ringWidth = 1.05.dp.toPx()
 
         // Wide, soft graphite bloom.
@@ -126,7 +125,7 @@ fun LivingCoreOrb(
         )
 
         // Floating orbit ring. Its rotation is intentionally slow and subtle.
-        rotate(orbit, pivot = center) {
+        rotate(orbit.value, pivot = center) {
             drawOval(
                 color = Color(0xFFD9DDE4).copy(alpha = 0.40f),
                 topLeft = Offset(center.x - radius * 1.43f, center.y - radius * 0.40f),
@@ -136,7 +135,7 @@ fun LivingCoreOrb(
         }
 
         // Secondary orbit, almost invisible unless the screen is viewed closely.
-        rotate(-orbit * 0.58f, pivot = center) {
+        rotate(-orbit.value * 0.58f, pivot = center) {
             drawOval(
                 color = Color.White.copy(alpha = 0.18f),
                 topLeft = Offset(center.x - radius * 1.22f, center.y - radius * 0.60f),
@@ -147,7 +146,7 @@ fun LivingCoreOrb(
 
         // Moving specular reflection on the upper-left quadrant.
         val highlightCenter = Offset(
-            center.x - radius * (0.35f + highlight),
+            center.x - radius * (0.35f + highlight.value),
             center.y - radius * 0.48f
         )
         drawOval(
@@ -165,7 +164,7 @@ fun LivingCoreOrb(
         )
 
         // Small edge glint follows the orbit. Kept neutral and very low contrast.
-        val glintAngle = (orbit + 8f) / 16f * 2f * PI
+        val glintAngle = (orbit.value + 8f) / 16f * 2f * PI
         val glintCenter = Offset(
             center.x + cos(glintAngle).toFloat() * radius * 1.30f,
             center.y + sin(glintAngle).toFloat() * radius * 1.30f
